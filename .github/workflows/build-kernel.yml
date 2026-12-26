@@ -29,13 +29,14 @@ on:
           - '5.15'
         default: '5.15'
       root_flavor:
-        description: 'Root Provider'
+        description: 'Root Provider (Vanilla = no root provider, no SUSFS)'
         required: true
         type: choice
         options:
           - SukiSU-Ultra
           - KernelSU
           - KernelSU-Next
+          - Vanilla
         default: SukiSU-Ultra
       ksu_branch:
         description: 'Root Provider Branch or Tag (defaults: builtin for SukiSU-Ultra, main for KernelSU, next for KernelSU-Next)'
@@ -76,6 +77,79 @@ jobs:
     steps:
       - name: Checkout Builder Repository
         uses: actions/checkout@v4
+
+      - name: Resolve Build Variant
+        run: |
+          TAG="${{ inputs.kernel_tag }}"
+          FLAVOR="${{ inputs.root_flavor }}"
+          SUSFS="${{ inputs.enable_susfs }}"
+
+          if [ "$FLAVOR" = "Vanilla" ]; then
+            echo "IS_VANILLA=1" >> "$GITHUB_ENV"
+            echo "ARTIFACT_NAME=Realme-Note-50-GKI2.0-${TAG}-vanilla" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=${TAG}-vanilla" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=Realme Note 50 GKI 2.0 (${TAG}) — Vanilla" >> "$GITHUB_ENV"
+            cat > "$GITHUB_WORKSPACE/release-body.md" <<'EOF'
+          ### Realme Note 50 (`RMX3834` / Unisoc T612) GKI 2.0 Kernel — Vanilla
+
+          Upstream Android Common Kernel build with **no root provider and no SUSFS**.
+          Intended as the diagnostic baseline for the issues tracked in `docs/ISSUES.md`.
+
+          #### Included
+          - **`boot-vanilla.img`** — vanilla kernel, header v4, kernel only (matches stock `boot_a` shape)
+          - **`kernel.config`** — the built `.config` (compare against `config/stock_defconfig`)
+
+          #### How to Flash
+          > **Important**: use `adb reboot fastboot` (fastbootd), **not** `adb reboot bootloader`.
+          > This bootloader does not support `fastboot boot`.
+
+          ```bash
+          adb reboot fastboot
+          fastboot flash boot boot-vanilla.img
+          fastboot reboot
+          ```
+
+          Recovery: reflash the stock `boot_a` from the Realme Note 50 backup.
+          EOF
+          else
+            echo "IS_VANILLA=0" >> "$GITHUB_ENV"
+            if [ "$SUSFS" = "true" ]; then
+              SLUG="${FLAVOR}-SUSFS"
+              SLUG_LABEL="${FLAVOR} + SUSFS"
+            else
+              SLUG="${FLAVOR}"
+              SLUG_LABEL="${FLAVOR}"
+            fi
+            echo "ARTIFACT_NAME=Realme-Note-50-GKI2.0-${TAG}-${SLUG}" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=${TAG}-${SLUG}" >> "$GITHUB_ENV"
+            echo "RELEASE_NAME=Realme Note 50 GKI 2.0 (${TAG}) — ${SLUG_LABEL}" >> "$GITHUB_ENV"
+            cat > "$GITHUB_WORKSPACE/release-body.md" <<'EOF'
+          ### Realme Note 50 (`RMX3834` / Unisoc T612) GKI 2.0 Kernel
+
+          Built with **__ROOT_FLAVOR__** and **SUSFS** root hiding.
+
+          #### Included
+          - **`boot-enforcing.img`** — SELinux Enforcing (recommended for stock ROM & most GSIs)
+          - **`boot-permissive.img`** — SELinux Permissive (still spoofs Enforcing to apps)
+          - **`susfs4ksu-module.zip`** — SUSFS module (flash inside the root manager app)
+          - **`ksu_susfs_tools.zip`** — standalone `ksu_susfs` tools
+          - **`kernel.config`** — the built `.config`
+
+          #### How to Flash
+          > **Important**: always use `adb reboot fastboot` (fastbootd), **never** `adb reboot bootloader`.
+          > The unlock exploit already handles AVB, so you do not need to flash `vbmeta`.
+
+          ```bash
+          adb reboot fastboot
+          fastboot flash boot boot-enforcing.img
+          fastboot reboot
+          ```
+
+          #### Setup
+          Install the **__ROOT_FLAVOR__** manager APK, open it, install `susfs4ksu-module.zip` as a module, then reboot.
+          EOF
+            sed -i "s/__ROOT_FLAVOR__/${FLAVOR}/g" "$GITHUB_WORKSPACE/release-body.md"
+          fi
 
       - name: Maximize Runner Disk Space
         run: |
@@ -142,6 +216,7 @@ jobs:
           echo "[+] Verified kernel commit: $(git log -1 --oneline)"
 
       - name: Integrate Root Provider (${{ inputs.root_flavor }})
+        if: ${{ inputs.root_flavor != 'Vanilla' }}
         run: |
           cd kernel
           if [ "${{ inputs.root_flavor }}" = "SukiSU-Ultra" ]; then
@@ -229,7 +304,7 @@ jobs:
           '
 
       - name: Apply SUSFS Patches & Integrate Core Files
-        if: ${{ inputs.enable_susfs }}
+        if: ${{ inputs.enable_susfs && inputs.root_flavor != 'Vanilla' }}
         run: |
           cd kernel
           echo "[*] Cloning susfs4ksu (branch: ${{ inputs.susfs_branch }})..."
@@ -426,23 +501,37 @@ jobs:
           cd kernel/common
           DEFCONFIG="arch/arm64/configs/gki_defconfig"
 
-          echo "[*] Injecting KSU and SUSFS configuration flags..."
+          if [ "${{ inputs.root_flavor }}" = "Vanilla" ]; then
+            echo "[*] Vanilla build: skipping KSU/SUSFS configuration flags..."
+          else
+            echo "[*] Injecting KSU configuration flags..."
+            {
+              echo ""
+              echo "# KernelSU / SukiSU Configuration"
+              echo "CONFIG_KSU=y"
+            } >> "$DEFCONFIG"
+
+            if [ "${{ inputs.enable_susfs }}" = "true" ]; then
+              echo "[*] Injecting SUSFS configuration flags..."
+              {
+                echo ""
+                echo "# SUSFS Configuration (v2.3.0)"
+                echo "CONFIG_KSU_SUSFS=y"
+                echo "CONFIG_KSU_SUSFS_SUS_PATH=y"
+                echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y"
+                echo "CONFIG_KSU_SUSFS_SUS_KSTAT=y"
+                echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y"
+                echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y"
+                echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y"
+                echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y"
+                echo "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y"
+                echo "CONFIG_KSU_SUSFS_SUS_MAP=y"
+              } >> "$DEFCONFIG"
+            fi
+          fi
+
+          echo "[*] Injecting Unisoc Tiger T612 (UMS9230) platform & suspend configs (present in stock config)..."
           {
-            echo ""
-            echo "# KernelSU / SukiSU Configuration"
-            echo "CONFIG_KSU=y"
-            echo ""
-            echo "# SUSFS Configuration (v2.3.0)"
-            echo "CONFIG_KSU_SUSFS=y"
-            echo "CONFIG_KSU_SUSFS_SUS_PATH=y"
-            echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y"
-            echo "CONFIG_KSU_SUSFS_SUS_KSTAT=y"
-            echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y"
-            echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y"
-            echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y"
-            echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y"
-            echo "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y"
-            echo "CONFIG_KSU_SUSFS_SUS_MAP=y"
             echo ""
             echo "# Unisoc Tiger T612 (UMS9230) Platform & Doze / Sleep Support"
             echo "CONFIG_ARCH_SPRD=y"
@@ -464,15 +553,19 @@ jobs:
           sed -i 's/^CONFIG_SECURITY_SELINUX_DISABLE=y/# CONFIG_SECURITY_SELINUX_DISABLE is not set/' "$DEFCONFIG"
           sed -i 's/^CONFIG_SECURITY_SELINUX_BOOTPARAM=y/# CONFIG_SECURITY_SELINUX_BOOTPARAM is not set/' "$DEFCONFIG"
 
-          if [ "${{ inputs.spoof_stock_config }}" = "true" ] && [ -f "${{ github.workspace }}/config/stock_defconfig" ]; then
-            echo "[*] Installing Realme Note 50 stock config to spoof /proc/config.gz..."
-            cp "${{ github.workspace }}/config/stock_defconfig" arch/arm64/configs/stock_defconfig
-            sed -i 's|$(obj)/config_data: $(KCONFIG_CONFIG) FORCE|$(obj)/config_data: arch/arm64/configs/stock_defconfig FORCE|' kernel/Makefile
-            echo "[+] kernel/Makefile successfully patched to spoof /proc/config.gz"
-          fi
+          if [ "${{ inputs.root_flavor }}" = "Vanilla" ]; then
+            echo "[*] Vanilla build: leaving /proc/config.gz real (no stock-config spoof) and skipping kheaders sanitization"
+          else
+            if [ "${{ inputs.spoof_stock_config }}" = "true" ] && [ -f "${{ github.workspace }}/config/stock_defconfig" ]; then
+              echo "[*] Installing Realme Note 50 stock config to spoof /proc/config.gz..."
+              cp "${{ github.workspace }}/config/stock_defconfig" arch/arm64/configs/stock_defconfig
+              sed -i 's|$(obj)/config_data: $(KCONFIG_CONFIG) FORCE|$(obj)/config_data: arch/arm64/configs/stock_defconfig FORCE|' kernel/Makefile
+              echo "[+] kernel/Makefile successfully patched to spoof /proc/config.gz"
+            fi
 
-          echo "[*] Sanitizing /sys/kernel/kheaders.tar.xz (CONFIG_IKHEADERS) to hide SUSFS & KSU headers..."
-          sed -i '/# Remove comments except SDPX lines/i rm -rf "$cpio_dir/include/linux/susfs.h" "$cpio_dir/include/linux/susfs_def.h" "$cpio_dir/include/config/ksu"*\nif [ -f "$cpio_dir/include/generated/autoconf.h" ]; then\n\tsed -i "/CONFIG_KSU/d" "$cpio_dir/include/generated/autoconf.h"\nfi\n' kernel/gen_kheaders.sh
+            echo "[*] Sanitizing /sys/kernel/kheaders.tar.xz (CONFIG_IKHEADERS) to hide SUSFS & KSU headers..."
+            sed -i '/# Remove comments except SDPX lines/i rm -rf "$cpio_dir/include/linux/susfs.h" "$cpio_dir/include/linux/susfs_def.h" "$cpio_dir/include/config/ksu"*\nif [ -f "$cpio_dir/include/generated/autoconf.h" ]; then\n\tsed -i "/CONFIG_KSU/d" "$cpio_dir/include/generated/autoconf.h"\nfi\n' kernel/gen_kheaders.sh
+          fi
 
           echo "[*] Cleaning kernel banner strings..."
           sed -i "s/printf '%s' -dirty/printf '%s' ''/g" scripts/setlocalversion
@@ -538,12 +631,21 @@ jobs:
               echo "::error::SELinux is not enabled in compiled .config!"
               exit 1
             fi
+            echo "CONFIG_PATH=$CONFIG_PATH" >> $GITHUB_ENV
+          fi
+
+          if [ "${{ inputs.root_flavor }}" = "Vanilla" ]; then
+            if [ -n "$CONFIG_PATH" ] && grep -q "^CONFIG_KSU=y" "$CONFIG_PATH"; then
+              echo "::error::Vanilla build has CONFIG_KSU enabled in $CONFIG_PATH!"
+              exit 1
+            fi
+            echo "[+] Vanilla build verified: no CONFIG_KSU enabled"
           fi
 
           echo "BUILT_IMAGE=$IMAGE_PATH" >> $GITHUB_ENV
 
       - name: Build Userspace SUSFS Tool & Module
-        if: ${{ inputs.enable_susfs }}
+        if: ${{ inputs.enable_susfs && inputs.root_flavor != 'Vanilla' }}
         run: |
           mkdir -p artifacts
           if [ -d "susfs_src/ksu_module_susfs/tools" ]; then
@@ -653,6 +755,7 @@ jobs:
           fi
 
       - name: Fetch Matching Root Manager APK
+        if: ${{ inputs.root_flavor != 'Vanilla' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -670,46 +773,63 @@ jobs:
           echo "[+] Manager APK assets:"
           ls -lh artifacts/*.apk 2>/dev/null || echo "No Manager APK downloaded"
 
-      - name: Package Enforcing & Permissive Boot Images + Checksums
+      - name: Package Boot Images + Checksums
         run: |
           mkdir -p artifacts
 
-          # 1. Copy raw Enforcing Image
-          cp "$BUILT_IMAGE" artifacts/Image
+          # Save the built kernel config for comparison with config/stock_defconfig
+          if [ -n "${CONFIG_PATH:-}" ] && [ -f "$CONFIG_PATH" ]; then
+            cp "$CONFIG_PATH" artifacts/kernel.config
+            echo "[+] Copied built kernel config to artifacts/kernel.config"
+          fi
 
-          # 2. Generate Permissive Image by toggling RMX3834_SELINUX_MODE tag in .data
-          python3 -c '
-          with open("artifacts/Image", "rb") as f:
-              data = f.read()
-          old_tag = b"RMX3834_SELINUX_MODE=ENFORCING\x00"
-          new_tag = b"RMX3834_SELINUX_MODE=PERMISSIVE"
-          assert len(old_tag) == len(new_tag), "Tag length mismatch"
-          count = data.count(old_tag)
-          print(f"[*] Found {count} occurrence(s) of RMX3834_SELINUX_MODE=ENFORCING in Image")
-          if count == 0:
-              raise RuntimeError("RMX3834_SELINUX_MODE=ENFORCING tag not found in compiled Image!")
-          perm_data = data.replace(old_tag, new_tag)
-          with open("/tmp/Image-permissive", "wb") as f:
-              f.write(perm_data)
-          print("[+] Created /tmp/Image-permissive")
-          '
-
-          # 3. Package boot-enforcing.img & boot-permissive.img (Header Version 4)
           export PYTHONPATH="${{ github.workspace }}/tools/mkbootimg"
 
-          echo "[*] Generating artifacts/boot-enforcing.img..."
-          python3 "${{ github.workspace }}/tools/mkbootimg/mkbootimg" \
-            --header_version 4 \
-            --kernel artifacts/Image \
-            -o artifacts/boot-enforcing.img
-          echo "[+] Generated artifacts/boot-enforcing.img ($(ls -lh artifacts/boot-enforcing.img | awk '{print $5}'))"
+          if [ "${{ inputs.root_flavor }}" = "Vanilla" ]; then
+            echo "[*] Vanilla build: packaging single boot-vanilla.img (header v4, kernel only)..."
+            cp "$BUILT_IMAGE" artifacts/Image
+            python3 "${{ github.workspace }}/tools/mkbootimg/mkbootimg" \
+              --header_version 4 \
+              --kernel artifacts/Image \
+              -o artifacts/boot-vanilla.img
+            rm -f artifacts/Image
+            echo "[+] Generated artifacts/boot-vanilla.img ($(ls -lh artifacts/boot-vanilla.img | awk '{print $5}'))"
+          else
+            # 1. Copy raw Enforcing Image
+            cp "$BUILT_IMAGE" artifacts/Image
 
-          echo "[*] Generating artifacts/boot-permissive.img..."
-          python3 "${{ github.workspace }}/tools/mkbootimg/mkbootimg" \
-            --header_version 4 \
-            --kernel /tmp/Image-permissive \
-            -o artifacts/boot-permissive.img
-          echo "[+] Generated artifacts/boot-permissive.img ($(ls -lh artifacts/boot-permissive.img | awk '{print $5}'))"
+            # 2. Generate Permissive Image by toggling RMX3834_SELINUX_MODE tag in .data
+            python3 -c '
+            with open("artifacts/Image", "rb") as f:
+                data = f.read()
+            old_tag = b"RMX3834_SELINUX_MODE=ENFORCING\x00"
+            new_tag = b"RMX3834_SELINUX_MODE=PERMISSIVE"
+            assert len(old_tag) == len(new_tag), "Tag length mismatch"
+            count = data.count(old_tag)
+            print(f"[*] Found {count} occurrence(s) of RMX3834_SELINUX_MODE=ENFORCING in Image")
+            if count == 0:
+                raise RuntimeError("RMX3834_SELINUX_MODE=ENFORCING tag not found in compiled Image!")
+            perm_data = data.replace(old_tag, new_tag)
+            with open("/tmp/Image-permissive", "wb") as f:
+                f.write(perm_data)
+            print("[+] Created /tmp/Image-permissive")
+            '
+
+            # 3. Package boot-enforcing.img & boot-permissive.img (Header Version 4)
+            echo "[*] Generating artifacts/boot-enforcing.img..."
+            python3 "${{ github.workspace }}/tools/mkbootimg/mkbootimg" \
+              --header_version 4 \
+              --kernel artifacts/Image \
+              -o artifacts/boot-enforcing.img
+            echo "[+] Generated artifacts/boot-enforcing.img ($(ls -lh artifacts/boot-enforcing.img | awk '{print $5}'))"
+
+            echo "[*] Generating artifacts/boot-permissive.img..."
+            python3 "${{ github.workspace }}/tools/mkbootimg/mkbootimg" \
+              --header_version 4 \
+              --kernel /tmp/Image-permissive \
+              -o artifacts/boot-permissive.img
+            echo "[+] Generated artifacts/boot-permissive.img ($(ls -lh artifacts/boot-permissive.img | awk '{print $5}'))"
+          fi
 
           # 4. Generate MD5 and SHA256 checksums
           cd artifacts
@@ -720,60 +840,15 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Realme-Note-50-GKI2.0-${{ inputs.kernel_tag }}-${{ inputs.root_flavor }}-SUSFS
+          name: ${{ env.ARTIFACT_NAME }}
           path: artifacts/*
 
       - name: Create GitHub Release
         if: ${{ inputs.create_release }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.kernel_tag }}-${{ inputs.root_flavor }}-SUSFS
-          name: "Realme Note 50 GKI 2.0 (${{ inputs.kernel_tag }}) — Enforcing & Permissive + SukiSU + SUSFS"
-          body: |
-            ### Realme Note 50 (`RMX3834` / Unisoc T612) GKI 2.0 Kernel
-
-            Built with **${{ inputs.root_flavor }}** (spoofed build) and **SUSFS** root hiding.
-
-            ---
-
-            ### What's Included in This Release
-            - **`boot-enforcing.img`** — Kernel with **SELinux Enforcing** (Recommended for stock ROM & most GSIs).
-            - **`boot-permissive.img`** — Kernel with **SELinux Permissive** (Use if your custom GSI has broken SELinux rules; still spoofs `Enforcing` to regular apps).
-            - **`SukiSU_*_spoofed.apk`** — Root Manager app (spoofed package name to hide from app scanners).
-            - **`susfs4ksu-module.zip`** — SUSFS module (flash inside the SukiSU Manager app).
-            - **`ksu_susfs_tools.zip`** — Standalone `ksu_susfs` command-line binaries.
-
-            ---
-
-            ### How to Flash
-            > **Important**: Always use `adb reboot fastboot` (boots into `fastbootd`), **never** `adb reboot bootloader`. The Realme Note 50 unlock exploit already handles AVB, so you do **not** need to flash `vbmeta`.
-
-            ```bash
-            # 1. Reboot into fastbootd
-            adb reboot fastboot
-
-            # 2. Flash EITHER the Enforcing OR Permissive boot image:
-            fastboot flash boot boot-enforcing.img
-            # (or: fastboot flash boot boot-permissive.img)
-
-            # 3. Reboot back to Android
-            fastboot reboot
-            ```
-
-            ### Setup After Flashing
-            1. Install the **`SukiSU_*_spoofed.apk`** attached to this release.
-            2. Open the SukiSU app, go to **Modules**, and flash **`susfs4ksu-module.zip`**.
-            3. Reboot your phone.
-
-            ---
-
-            ### Known Issues
-            1. **Momo 4.4.1 crashes on Android 15 / 16 GSIs**:
-               - Our kernel fixes Momo's *"The environment is broken"* detection (by disabling SukiSU's `-ENOENT` `mount_hide` hook in favor of SUSFS mount filtering).
-               - However, on Android 15/16 ROMs, Momo 4.4.1 (from 2022) crashes right after because Google renamed `solist` to `solist_head` inside `linker64`, causing a null-pointer bug inside Momo itself.
-            2. **GSI Fix Modules Mounting Over `/system/product/overlay`**:
-               - If you use a custom GSI fix module (like `realme_note_50_gsi_fixes`) that mounts an overlay on `/system/product/overlay` or creates world-readable folders in `/dev` (like `/dev/imsfix`), apps that spawn an `AppZygote` (like Momo) can fail to launch when "Umount modules" is enabled for them, because Zygote tries to reopen the unmounted overlay APK.
-            3. **Spoofing Android 15 Fingerprint on Android 16 GSIs**:
-               - If you run an Android 16 GSI (SDK 36) with a Play Integrity module spoofing Realme Note 50's stock Android 15 fingerprint (`ro.build.version.release=15`), strict root detectors will flag the mismatch between Android 15 and SDK 36.
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ env.RELEASE_NAME }}
+          body_path: release-body.md
           files: |
             artifacts/*
