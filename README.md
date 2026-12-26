@@ -1,5 +1,8 @@
 
 TEMPORARILY UNMAINTAINED 
+
+> Local working notes, issue tracker and test protocol: see [AGENTS.md](AGENTS.md) and [docs/](docs/).
+
 # Realme Note 50 (`RMX3834`) GKI 2.0 Kernel — SukiSU-Ultra & SUSFS
 
 Custom **Android GKI 2.0 (`5.15`)** kernel for the **Realme Note 50** (`RMX3834` / Unisoc T612), built automatically with GitHub Actions.
