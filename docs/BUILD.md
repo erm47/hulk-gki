@@ -47,8 +47,8 @@ kernel build or full ACK clone.
    - patches `fs/proc/cmdline.c` spoof and the dual SELinux
      Enforcing/Permissive tag.
 5. **Config**:
-   - appends `CONFIG_KSU=y`, SUSFS options, and "doze/Unisoc" options to
-     `gki_defconfig` (unconditional — even without SUSFS/root provider changes);
+   - appends `CONFIG_KSU=y` for non-Vanilla builds, SUSFS options only when
+     `enable_susfs=true`, and the "doze/Unisoc" options unconditionally;
    - forces SELinux options;
    - if `spoof_stock_config` (skipped for Vanilla and KernelSU-Next-only):
      copies `config/stock_defconfig` to `arch/arm64/configs/stock_defconfig`
@@ -77,8 +77,8 @@ kernel build or full ACK clone.
    `Image` by flipping the embedded `RMX3834_SELINUX_MODE` tag; for
    KernelSU-Next-only builds instead builds a single
    `boot-kernelsu-next.img`; writes `SHA256SUMS.txt` / `MD5SUMS.txt`.
-10. Uploads artifact and (optionally) creates release
-    `<kernel_tag>-<root_flavor>-SUSFS`.
+10. Uploads artifact and (optionally) creates a release tagged
+    `<kernel_tag>-<slug>` (e.g. `-SUSFS`, `-vanilla`, `-KernelSU-Next`).
 
 ## Vanilla path (`root_flavor=Vanilla`)
 
@@ -143,9 +143,17 @@ check strips the checkout path first, because the repository name itself
 (`realme-note50-gki-susfs`) is embedded in kernel source-path strings.
 
 Output artifacts: `boot-kernelsu-next.img` (header v4, kernel only),
-matching `KernelSU_Next_*-release.apk`, `kernel.config`, `SHA256SUMS.txt`,
-`MD5SUMS.txt`. Artifact/release slug:
-`Realme-Note-50-GKI2.0-<tag>-KernelSU-Next`.
+matching `KernelSU_Next_*-release.apk` (standard, non-spoofed latest-release
+Manager APK fetched from `KernelSU-Next/KernelSU-Next`; the job fails if it
+cannot be downloaded), `kernel.config`, `SHA256SUMS.txt`, `MD5SUMS.txt`.
+Artifact/release slug: `Realme-Note-50-GKI2.0-<tag>-KernelSU-Next`; release
+name: `Realme Note 50 GKI 2.0 (<tag>) — KernelSU-Next`.
+
+The release body is the dedicated experimental KernelSU-Next-only text: it
+states no SUSFS kernel patches/module/rules, lists `boot-kernelsu-next.img`,
+the matching KernelSU-Next Manager APK, `kernel.config` and checksums, and
+gives fastbootd-only flashing (`adb reboot fastboot`) plus the stock `boot_a`
+recovery note. It does not claim SUSFS or Enforcing/Permissive dual images.
 
 Then test per `docs/TESTING.md` (V3, or V1 + KernelSU-Next-only if config
 deltas are not aligned yet).
