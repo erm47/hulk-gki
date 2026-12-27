@@ -1,5 +1,9 @@
 # Realme Note 50 GKI 2.0 Kernel
 
+<p align="center">
+  <img src="./assets/hulk-gki-logo.png" alt="hulk-gki logo" width="240">
+</p>
+
 Android GKI 2.0 kernel builds for the Realme Note 50
 (`RMX3834`, Unisoc T612).
 
