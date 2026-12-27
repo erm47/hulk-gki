@@ -6,8 +6,8 @@ Over-hiding has already broken stock-ROM behavior (ISS-002).
 ## Current approach — KernelSU-Next + external SUSFS guard LKM
 
 The current release (`android13-5.15.178_r00-KernelSU-Next`) is KernelSU-Next-only.
-In-kernel SUSFS support was stripped out because it was buggy; the external
-SUSFS guard LKM is the workaround/fix.
+In-kernel SUSFS support was stripped out because it had unresolved stability issues; the external
+SUSFS guard LKM is the separate runtime implementation.
 
 - **Kernel**: `CONFIG_KSU=y`; no in-kernel SUSFS patches, config symbols,
   strings, stock-config spoof, kheaders sanitization, cmdline patch, or dual
@@ -41,7 +41,7 @@ SUSFS guard LKM is the workaround/fix.
   - No SukiSU `mount_hide`/`selinux_hide` patches or `magisk`/`su` SELinux
     domain injection.
 
-## Legacy claims (SukiSU-Ultra + in-kernel SUSFS builds)
+## Historical build notes (SukiSU-Ultra + in-kernel SUSFS builds)
 
 From the older `README.md` / `BUGFIX_LOG.md` / SUSFS workflow (history, not
 current release claims):

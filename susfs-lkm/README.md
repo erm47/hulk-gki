@@ -1,9 +1,9 @@
-# External SUSFS guard LKM (KernelSU-Next-only kernel)
+# External SUSFS guard LKM
 
-This directory contains the userspace side of the current SUSFS approach for the
-KernelSU-Next-only kernel. In-kernel SUSFS support was stripped out because it
-was buggy; the external **SUSFS guard LKM** (`susfs_guard_lkm`, variant
-`GKI-LKM`) is the workaround/fix.
+This directory documents the userspace side of SUSFS for the
+KernelSU-Next-only kernel. In-kernel SUSFS support is excluded because of
+unresolved stability issues. SUSFS is provided at runtime by the external
+**SUSFS guard LKM** (`susfs_guard_lkm`, variant `GKI-LKM`).
 
 ## Files
 

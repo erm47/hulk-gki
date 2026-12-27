@@ -65,7 +65,7 @@ Layers (in order; do not skip):
 | V2 | V1 with config deltas aligned to stock (e.g. LTO) |
 | V3 | V2 + KernelSU-Next only (no in-kernel SUSFS) — current release kernel |
 | V3-LKM | V3 + external SUSFS guard LKM (fixed async-init LKM + post-fs-data loader) — current release SUSFS path |
-| V4 | Legacy: V3 + in-kernel SUSFS kernel patches (buggy; not the current path) |
+| V4 | Legacy: V3 + in-kernel SUSFS kernel patches (unstable; not the current path) |
 | V5 | Legacy: V4 + SUSFS module/rules; current path uses LKM + rules (not yet tested) |
 
 Checks per variant:

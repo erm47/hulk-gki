@@ -21,7 +21,7 @@ unverified recollections and experiments belong in `docs/ISSUES.md`.
 - Goal: reliable custom kernel with root hiding. Current stack: **KernelSU-Next-only
   kernel + external SUSFS guard LKM** (fixed async-init LKM preloaded at
   `post-fs-data`). In-kernel SUSFS support was stripped from the kernel because
-  it was buggy; the external LKM is the workaround/fix. SukiSU-Ultra + in-kernel
+  it had unresolved stability issues; the external LKM is the separate runtime implementation. SukiSU-Ultra + in-kernel
   SUSFS is legacy/deprecated. See `README.md`, `docs/notes.md`, and
   `docs/MIGRATION_KERNELSU_NEXT.md`.
 - Sibling work: OrangeFox recovery device tree at
@@ -89,7 +89,7 @@ unverified recollections and experiments belong in `docs/ISSUES.md`.
    each (untested so far).
 6. Root detection: measure real detectors first, fix verified gaps only.
 7. (legacy, do not put back on current path) in-kernel SUSFS kernel patches
-   were buggy; workflow support remains only so existing flavors do not regress.
+   had unresolved stability issues; workflow support remains only so existing flavors do not regress.
 
 ## Workflow facts and pitfalls
 
@@ -113,7 +113,7 @@ unverified recollections and experiments belong in `docs/ISSUES.md`.
   (`android13-5.15.178_r00-KernelSU-Next`) also attaches the fixed external
   `susfs_guard_lkm-fix218.ko`, `10-load-susfs-guard-lkm.sh`, and checksums
   covering them; setup is in `README.md` and `susfs-lkm/README.md`. In-kernel
-  SUSFS was buggy; external LKM is the workaround/fix.
+  SUSFS had unresolved stability issues; external LKM is the separate runtime implementation.
 - For non-vanilla flavors: `CONFIG_KSU=y` is always appended; SUSFS configs
   are appended only when `enable_susfs=true`.
 - **Workflow ↔ BUGFIX_LOG drift**: `BUGFIX_LOG.md` says the unconditional

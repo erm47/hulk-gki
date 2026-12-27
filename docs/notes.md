@@ -6,8 +6,8 @@
   run `52038639497`, commit `be7ab80`).
 - **Approach**: KernelSU-Next-only kernel (`CONFIG_KSU=y`, no in-kernel SUSFS
   patches/config/strings). In-kernel SUSFS support was stripped out because it
-  was buggy; SUSFS is provided at runtime by the external **SUSFS guard LKM**
-  (`GKI-LKM`, `v2.3.0`) as the workaround/fix.
+  had unresolved stability issues; SUSFS is provided at runtime by the external **SUSFS guard LKM**
+  (`GKI-LKM`, `v2.3.0`) as the separate runtime implementation.
 - **Release assets**:
   - `boot-kernelsu-next.img` — 42,147,840 B, SHA256
     `00cbe946b25d5e8e6994fda49f45530736759c8e5f0bbbaacfcd021be4672eb6`

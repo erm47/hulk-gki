@@ -1,19 +1,24 @@
-# Realme Note 50 (`RMX3834`) GKI 2.0 Kernel — KernelSU-Next + SUSFS LKM
+# Realme Note 50 GKI 2.0 Kernel
 
-> **Branch:** `realme-note50-gki-ksu` — Realme Note 50 (`RMX3834`) kernel work.
-> Repository `main` is the general [`hulk-gki`](https://github.com/erm47/hulk-gki) entry page.
+Android GKI 2.0 kernel builds for the Realme Note 50
+(`RMX3834`, Unisoc T612).
 
-Custom **Android GKI 2.0 (`5.15`)** kernel for the **Realme Note 50** (`RMX3834` / Unisoc T612), built automatically with GitHub Actions.
+> **Branch:** `realme-note50-gki-ksu`
+> The [`main`](https://github.com/erm47/hulk-gki/tree/main) branch provides
+> the repository overview.
 
-The current build is **KernelSU-Next-only**. **In-kernel SUSFS support has been stripped out because it was buggy**; SUSFS is instead provided by the external **SUSFS guard LKM** (`GKI-LKM`), preloaded at boot by a `post-fs-data.d` loader script. Using the external SUSFS guard LKM is the workaround/fix for the broken in-kernel SUSFS implementation.
+The current release uses KernelSU-Next and loads SUSFS through an external
+SUSFS guard loadable kernel module (`GKI-LKM`) from `post-fs-data.d`.
+In-kernel SUSFS support is not included in this build.
 
-> Local working notes, issue tracker, test protocol and evidence: see [AGENTS.md](AGENTS.md) and [docs/](docs/).
+Project notes, test records, and issue history are available in
+[AGENTS.md](AGENTS.md) and [docs/](docs/).
 
 ---
 
-## 📦 Current Release — KernelSU-Next + SUSFS LKM
+## Current release
 
-Release tag: **`android13-5.15.178_r00-KernelSU-Next`**
+Release tag: `android13-5.15.178_r00-KernelSU-Next`
 
 | File | Description |
 |------|-------------|
@@ -28,7 +33,7 @@ The LKM and loader script are also documented in [susfs-lkm/README.md](susfs-lkm
 
 ---
 
-## ⚡ How to Flash
+## How to flash
 
 > [!IMPORTANT]
 > - Always use **`adb reboot fastboot`** to enter **`fastbootd`**. Do **NOT** use `adb reboot bootloader`.
@@ -52,7 +57,7 @@ Recovery: reflash the stock `boot_a` from your Realme Note 50 backup.
 
 ---
 
-## 🔧 Setup After Flashing
+## Setup after flashing
 
 1. Install **`KernelSU_Next_v3.4.2_33355-release.apk`** and open it once so KernelSU-Next sets up root and `/data/adb`.
 2. Push the SUSFS guard LKM and loader script to the phone, then install them with root:
@@ -75,7 +80,7 @@ Notes:
 
 ---
 
-## ✨ Key Features
+## Features
 
 - **KernelSU-Next root** — `CONFIG_KSU=y`, standard KernelSU-Next v3.4.2 Manager, SELinux Enforcing.
 - **SUSFS via external guard LKM** — runtime SUSFS core (`SUS_PATH`, `SUS_MOUNT`, `SUS_KSTAT`, `SPOOF_UNAME`, `ENABLE_LOG`, `HIDE_KSU_SUSFS_SYMBOLS`, `SPOOF_CMDLINE_OR_BOOTCONFIG`, `OPEN_REDIRECT`, `SUS_MAP`). No in-kernel SUSFS patches, config options, strings, or module/rules.
@@ -85,9 +90,9 @@ Notes:
 
 ---
 
-## ⚠️ Known Issues / Limitations
+## Known issues and limitations
 
-1. **In-kernel SUSFS is removed** — the kernel-side SUSFS implementation was buggy; use this KernelSU-Next build together with the external SUSFS guard LKM instead of the legacy SukiSU-Ultra + in-kernel SUSFS images.
+1. **In-kernel SUSFS is excluded** — the kernel-side SUSFS implementation had unresolved stability issues. This build uses the external SUSFS guard LKM instead of the legacy SukiSU-Ultra + in-kernel SUSFS configuration.
 2. **SUSFS rules layer not tested** — the guard LKM exposes SUSFS support, but no rules/module zip is loaded by default.
 3. **Detector coverage is incomplete (ISS-004)** — banking apps and adb-based AI app checks could still detect root; measure and fix verified gaps only.
 4. **`/proc/config.gz` and kheaders are not spoofed** in the KernelSU-Next-only build (unlike the legacy SukiSU-Ultra + SUSFS builds).
@@ -95,7 +100,7 @@ Notes:
 
 ---
 
-## 🛠️ How to Trigger a New Build on GitHub
+## Triggering a build
 
 1. Open the **Actions** tab on GitHub.
 2. Select **Build Realme Note 50 GKI 2.0 (SUSFS + Enforcing & Permissive)**.
@@ -109,7 +114,7 @@ The workflow still supports `SukiSU-Ultra`, `KernelSU`, `KernelSU-Next`, and `Va
 
 ---
 
-## 📜 Credits
+## Credits
 
 - [Google Android Common Kernel (ACK)](https://android.googlesource.com/kernel/common)
 - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)

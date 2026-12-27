@@ -1,8 +1,9 @@
 # Realme Note 50 GKI 2.0 (SUSFS) — Static Audit & Bugfix Log
 
 > **Historical log — legacy SukiSU-Ultra + in-kernel SUSFS path.** The current
-> release is KernelSU-Next-only with in-kernel SUSFS support stripped out (it was
-> buggy) and SUSFS provided by the external SUSFS guard LKM (workaround/fix).
+> release is KernelSU-Next-only with in-kernel SUSFS support excluded due to
+> unresolved stability issues. SUSFS is provided by the external SUSFS guard LKM
+> (separate runtime implementation).
 > See `README.md` and `docs/notes.md`. Entries below document the older pipeline
 > and are kept for history; they are not claims about the current release.
 

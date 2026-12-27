@@ -37,7 +37,7 @@ kernel build or full ACK clone.
      the workflow still does it. Files only exist for SukiSU-Ultra (`builtin`);
      the other flavors may not have `mount_hide.c`/`selinux_hide.c`.
 4. **In-kernel SUSFS** (legacy; if `enable_susfs`; skipped for KernelSU-Next-only;
-   removed from the current path because it was buggy on this device):
+   removed from the current path because it had unresolved stability issues on this device):
    - clones `susfs4ksu` at `susfs_branch`;
    - for non-SukiSU flavors applies `kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch`
      into the root provider dir (`KernelSU` or `KernelSU-Next`);
@@ -119,8 +119,8 @@ per `docs/TESTING.md` (V1).
 Select `root_flavor=KernelSU-Next` with `enable_susfs=false`. Leave
 `ksu_branch` empty to install the latest tagged KernelSU-Next release, or pass
 a tag/commit to pin it. **In-kernel SUSFS support was stripped out because it
-was buggy; SUSFS is provided by the external SUSFS guard LKM instead**
-(workaround/fix — see `susfs-lkm/` and `README.md`).
+had unresolved stability issues; SUSFS is provided by the external SUSFS guard LKM instead**
+(separate runtime implementation — see `susfs-lkm/` and `README.md`).
 
 What is **skipped** for KernelSU-Next-only:
 
@@ -156,8 +156,8 @@ Artifact/release tag: `Realme-Note-50-GKI2.0-<tag>-KernelSU-Next` /
 `Realme Note 50 GKI 2.0 (<tag>) — KernelSU-Next + SUSFS LKM`.
 
 The release body is the dedicated KernelSU-Next-only text: it states that
-in-kernel SUSFS support was stripped out because it was buggy and that SUSFS
-is provided by the external SUSFS guard LKM (`GKI-LKM`) as the workaround/fix;
+in-kernel SUSFS support was stripped out because it had unresolved stability issues and that SUSFS
+is provided by the external SUSFS guard LKM (`GKI-LKM`) as the separate runtime implementation;
 it lists `boot-kernelsu-next.img`, the matching KernelSU-Next Manager APK,
 `kernel.config` and checksums, and gives fastbootd-only flashing
 (`adb reboot fastboot`) plus the stock `boot_a` recovery note. It points to

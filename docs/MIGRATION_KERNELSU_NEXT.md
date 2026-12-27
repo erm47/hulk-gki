@@ -2,8 +2,8 @@
 
 Status: **KernelSU-Next-only kernel is now the current release path**
 (`android13-5.15.178_r00-KernelSU-Next`, build run `52038639497`). In-kernel
-SUSFS support was stripped out because it was buggy; SUSFS is supplied by the
-external fixed **SUSFS guard LKM** (`V3-LKM`, workaround/fix). Remaining work:
+SUSFS support was stripped out because it had unresolved stability issues; SUSFS is supplied by the
+external fixed **SUSFS guard LKM** (`V3-LKM`, separate runtime implementation). Remaining work:
 test the SUSFS rules/module layer and root-detection gaps.
 
 ## Done
@@ -19,8 +19,8 @@ test the SUSFS rules/module layer and root-detection gaps.
   `KernelSU-Next/KernelSU-Next`, `kernel.config`, `SHA256SUMS.txt`,
   `MD5SUMS.txt`.
 - **Release metadata**: dedicated release name/tag/body for KernelSU-Next-only,
-  updated to state in-kernel SUSFS was stripped out because it was buggy and
-  SUSFS is provided by the external SUSFS guard LKM (workaround/fix).
+  updated to state in-kernel SUSFS was stripped out because it had unresolved stability issues and
+  SUSFS is provided by the external SUSFS guard LKM (separate runtime implementation).
 - **External SUSFS guard LKM**: fixed async-init LKM from
   `inforcqb/susfs4ksu-for-lkm` `fix/218-async-init` verified on device; boot
   loader (`/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh`) verified across
@@ -33,8 +33,8 @@ test the SUSFS rules/module layer and root-detection gaps.
 ## Legacy / not current
 
 - In-kernel SUSFS patch integration for KernelSU-Next still exists in the
-  workflow under `enable_susfs=true`, but is **not the current path** (buggy on
-  this device; removed from the current release kernel).
+  workflow under `enable_susfs=true`, but is **not the current path** (it had
+  unresolved stability issues on this device and was removed from the current release kernel).
 - SukiSU-specific python patches, `magisk`/`su` SELinux domain injection, dual
   Enforcing/Permissive images, stock-config spoof and kheaders sanitization
   remain for legacy flavors only; the KernelSU-Next-only path skips them.
