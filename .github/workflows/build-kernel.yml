@@ -658,8 +658,12 @@ jobs:
 
           echo "[+] Kernel Image successfully built at $IMAGE_PATH ($(ls -lh "$IMAGE_PATH" | awk '{print $5}'))"
 
-          SUSFS_COUNT=$(strings "$IMAGE_PATH" | grep -ic "susfs" || true)
-          echo "[+] SUSFS string occurrences in Image: $SUSFS_COUNT"
+          # The checkout path contains the repository name (which includes "susfs") and is
+          # embedded in source-file path strings inside Image. Strip that path component
+          # before counting so only real SUSFS symbols/strings/headers are matched.
+          WORKSPACE_NAME="$(basename "$GITHUB_WORKSPACE")"
+          SUSFS_COUNT=$(strings "$IMAGE_PATH" | sed "s|${WORKSPACE_NAME}||g" | grep -ic "susfs" || true)
+          echo "[+] SUSFS string occurrences in Image (excluding checkout path): $SUSFS_COUNT"
 
           CONFIG_PATH=""
           if [ -f "/home/runner/out/common/.config" ]; then
@@ -687,18 +691,22 @@ jobs:
           fi
 
           if [ "${{ inputs.root_flavor }}" = "KernelSU-Next" ] && [ "${{ inputs.enable_susfs }}" != "true" ]; then
-            if [ -n "$CONFIG_PATH" ]; then
-              if ! grep -q "^CONFIG_KSU=y" "$CONFIG_PATH"; then
-                echo "::error::KernelSU-Next-only build is missing CONFIG_KSU=y in $CONFIG_PATH!"
-                exit 1
-              fi
-              if grep -q "^CONFIG_KSU_SUSFS=y" "$CONFIG_PATH"; then
-                echo "::error::KernelSU-Next-only build has CONFIG_KSU_SUSFS enabled in $CONFIG_PATH!"
-                exit 1
-              fi
+            if [ -z "$CONFIG_PATH" ]; then
+              echo "::error::KernelSU-Next-only build could not locate compiled .config!"
+              exit 1
+            fi
+            if ! grep -q "^CONFIG_KSU=y" "$CONFIG_PATH"; then
+              echo "::error::KernelSU-Next-only build is missing CONFIG_KSU=y in $CONFIG_PATH!"
+              exit 1
+            fi
+            if grep -q "^CONFIG_.*SUSFS" "$CONFIG_PATH"; then
+              echo "::error::KernelSU-Next-only build has SUSFS config enabled in $CONFIG_PATH!"
+              grep "^CONFIG_.*SUSFS" "$CONFIG_PATH"
+              exit 1
             fi
             if [ "$SUSFS_COUNT" != "0" ]; then
               echo "::error::KernelSU-Next-only build Image contains SUSFS strings ($SUSFS_COUNT occurrences)!"
+              strings "$IMAGE_PATH" | sed "s|${WORKSPACE_NAME}||g" | grep -i "susfs" | head -20 || true
               exit 1
             fi
             echo "[+] KernelSU-Next-only build verified: CONFIG_KSU=y, no SUSFS config or strings"

@@ -137,8 +137,10 @@ What is **kept**:
 - SELinux config tweaks and the Unisoc suspend config block;
 - `LTO=thin`.
 
-CI verification fails if the built `.config` lacks `CONFIG_KSU=y`, enables
-`CONFIG_KSU_SUSFS=y`, or the `Image` contains `susfs` strings.
+CI verification fails if the built `.config` lacks `CONFIG_KSU=y`, has any
+`CONFIG_*SUSFS*` option, or the `Image` contains `susfs` strings. The string
+check strips the checkout path first, because the repository name itself
+(`realme-note50-gki-susfs`) is embedded in kernel source-path strings.
 
 Output artifacts: `boot-kernelsu-next.img` (header v4, kernel only),
 matching `KernelSU_Next_*-release.apk`, `kernel.config`, `SHA256SUMS.txt`,
