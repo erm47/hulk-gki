@@ -280,6 +280,24 @@ Rules:
     call trace `proc_reg_write` → `vfs_write` → `ksys_write` →
     `__arm64_sys_write`, then `Kernel panic - not syncing: Oops: Fatal exception`;
     boot reason `kernel_panic,oops:_fatal_exception`.
+  - **Root cause of the Oops**: `/proc/susfs_hide_mounts` (`sus_mount_keep_proc_write`)
+    called `susfs_copyin()` from `fix/218-async-init` commit `e1cdd68`
+    (`kernel/susfs_stash.c`), which uses raw
+    `if ((unsigned long)src < TASK_SIZE) copy_from_user(...) else memcpy(...)`.
+    The `sh` write buffer was an MTE-tagged user pointer
+    `0xb4000078a5e58408` (tag byte 0xb4; untagged `0x0078a5e58408` = 482.59 GiB).
+    With `CONFIG_ARM64_VA_BITS=39`, `TASK_SIZE=0x8000000000` (512 GiB), and the
+    raw tagged value is above it, so the helper took the direct `memcpy()`
+    branch. PAN was enabled (`pstate=0x20400005`), so the EL1 read of the EL0
+    address raised ESR `0x9600000f` (data abort current EL, read, permission
+    fault level 3) in `__memcpy`. The other e1cdd68 call sites changed from
+    `copy_from_user()` to `susfs_copyin()` (kstat/statx, other `/proc/susfs_*`,
+    supercalls) share the same tagged-pointer hazard. Upstream `main` uses
+    direct `copy_from_user()` and lacks this stash helper, but also still loads
+    all layers synchronously (no #218 watchdog fix). Details in
+    `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` §2b–2c
+    (including module disassembly/addr2line confirmation that LR +0x104 is
+    the inlined `bl __memcpy` at `susfs_stash.c:99`).
   - Toggled SUSFS off without flashing: moved
     `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` to
     `/data/adb/susfs-guard-lkm.disabled/10-load-susfs-guard-lkm.sh` (chmod 644),

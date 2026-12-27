@@ -16,6 +16,17 @@
   (`proc_reg_write` → `vfs_write` → `__arm64_sys_write`) →
   `Kernel panic - not syncing: Oops: Fatal exception`
   (`Last boot reason: kernel_panic,oops:_fatal_exception`).
+- **Root cause**: that proc file is `/proc/susfs_hide_mounts`
+  (`sus_mount_keep_proc_write`). The `fix/218-async-init` branch (commit
+  `e1cdd68`) replaced `copy_from_user()` with `susfs_copyin()` in
+  `kernel/susfs_stash.c`, which does a raw `src < TASK_SIZE` test and falls
+  back to plain `memcpy()`. The `sh` buffer was an MTE-tagged user pointer
+  (`0xb4000078a5e58408`, tag byte `0xb4`; untagged `0x0078a5e58408` < 512 GiB
+  `TASK_SIZE`), so the raw test failed, the helper took the `memcpy()` branch,
+  and PAN-enabled EL1 reading the EL0 address raised ESR `0x9600000f`
+  (permission fault) in `__memcpy`. Other e1cdd68 `susfs_copyin()` call sites
+  (kstat/statx, other `/proc/susfs_*`, supercalls) share the hazard. Upstream
+  `main` still uses direct `copy_from_user()` but has no async-init/#218 fix.
 - **Toggled SUSFS off** without flashing at 18:24 EET: moved
   `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` to
   `/data/adb/susfs-guard-lkm.disabled/10-load-susfs-guard-lkm.sh` (chmod 644),

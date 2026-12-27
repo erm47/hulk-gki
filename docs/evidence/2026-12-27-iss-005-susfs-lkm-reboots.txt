@@ -58,7 +58,117 @@ Last boot reason: kernel_panic,oops:_fatal_exception
 
 The faulting process is `sh` writing 23 (0x17) bytes to a proc file; the
 proc_reg_write path enters the LKM's `sus_mount_keep_proc_write` hook and
-crashes in __memcpy (unmapped user/kernel address access).
+crashes in __memcpy.
+
+== 2b. Root cause of the Oops: `susfs_copyin()` misclassifies MTE-tagged user pointers ==
+
+The proc node is `/proc/susfs_hide_mounts`, created by `sus_mount.c`:
+
+  proc_create("susfs_hide_mounts", 0777, NULL, &sus_mount_keep_proc_ops);
+
+`/proc/susfs_hide_mounts` writes enter `sus_mount_keep_proc_write()`
+(kernel/sus_mount.c), which in the `fix/218-async-init` branch (commit e1cdd68,
+built as v2.3.0 GKI-LKM artifact from Actions run 46255693139, HEAD 3dd5db3)
+copies the buffer through `susfs_copyin()` from kernel/susfs_stash.c:
+
+  unsigned long susfs_copyin(void *dst, const void __user *src, unsigned long n)
+  {
+      if ((unsigned long)src < TASK_SIZE)
+          return copy_from_user(dst, src, n);
+      memcpy(dst, src, n);
+      return 0;
+  }
+
+This helper was added so replay of staged commands can pass kernel-side
+payloads through the same dispatcher. The raw pointer comparison is wrong for
+tagged user pointers:
+
+- The faulting source pointer is x1 = 0xb4000078a5e58408 (FAR_EL1). Top byte
+  0xb4 is an ARM64 MTE pointer tag; ARM64 TBI ignores the top byte in hardware,
+  but the raw numeric value is 0xb4... and compares above TASK_SIZE.
+- Kernel config: CONFIG_ARM64_VA_BITS=39, CONFIG_ARM64_MTE=y,
+  CONFIG_ARM64_TAGGED_ADDR_ABI=y, CONFIG_ARM64_PAN=y.
+  TASK_SIZE = 1 << 39 = 0x8000000000 (512 GiB).
+- After untagging, the pointer is 0x0078a5e58408 (482.59 GiB), below
+  TASK_SIZE; the untagged range is a valid user address.
+- Raw comparison `0xb4000078a5e58408 < 0x8000000000` is false, so the helper
+  takes the `memcpy()` branch and dereferences the user address in kernel mode.
+- pstate = 0x20400005 has PAN set (bit 22). PAN makes the EL1 read of the EL0
+  address fault. ESR_EL1 = 0x9600000f: EC=0x25 (data abort from current EL),
+  WnR=0 (read), DFSC=0xf (permission fault, level 3). That is a PAN permission
+  fault, not an unmapped page.
+- The LKM attempted memcpy(dest=0xffffff8003db6900, src=0xb4000078a5e58408,
+  n=23). The destination slab contents dumped at X0 (`...01 "scudo:primary"`)
+  are recycled kernel-heap data (an old userspace allocator region name),
+  not the command being written. The 23-byte command text lived at the user
+  address and is not present in the dump.
+
+This is a deterministic crash whenever a process whose heap pointer carries an
+MTE top-byte tag writes to `/proc/susfs_hide_mounts` (or any other handler
+changed to `susfs_copyin()` in e1cdd68). The same commit changed the stat/kstat
+read-back paths, statx mnt_id handling, other `/proc/susfs_*` handlers and
+supercall handlers from copy_from_user() to susfs_copyin(), so the bug is not
+limited to `/proc/susfs_hide_mounts`: with SUSFS rules active, tagged user
+pointers on those paths can fault the same way.
+
+Upstream comparison (checked 2026-12-27):
+- `inforcqb/susfs4ksu-for-lkm` branch `fix/218-async-init` HEAD 3dd5db3 is the
+  branch whose artifact was installed; it contains `susfs_copyin()` and the
+  async-init/stash work.
+- `main` (ee27224, 2026-12-09) still arms all layers synchronously in
+  `susfs_init()` and has no `susfs_stash.c`; its `sus_mount_keep_proc_write()`
+  uses `copy_from_user()` directly. So main does not have this specific
+  tagged-pointer bug, but it also does not have the fix for the issue #218
+  2 s load watchdog on this device.
+- A correct async-branch fix must keep user and staged-kernel pointers
+  distinct (e.g. separate user-copy vs kernel-replay paths, or untag user
+  pointers before the range check / use access_ok + copy_from_user only for
+  user paths), not test the raw pointer numerically against TASK_SIZE.
+
+== 2c. Binary verification against the installed LKM ==
+
+Pulled the exact device module and verified SHA256 matches the release asset:
+  /tmp/opencode/susfs_guard_lkm-fix218.ko
+  9df65a5d47ed42be231dc58e183eb8c4f9c4c41572c225c66426ed5a149db951
+
+It is not stripped and has DWARF (CI build paths /__w/susfs4ksu-for-lkm/...):
+
+  sus_mount_keep_proc_write  at .text+0x187cc, size 0x144
+  susfs_copyin               at .text+0x219ac, size 0xb8
+
+Disassembly of sus_mount_keep_proc_write (compiler inlined susfs_copyin):
+
+  18874: tst  x9, #0x400000          ; TIF_32BIT check for TASK_SIZE
+  1887c: lsl  x8, x10, x8            ; x8 = 1 << vabits_actual = 0x8000000000
+  18884: cmp  x8, x20                ; compare TASK_SIZE with buf arg
+  18888: b.ls 0x188c4                ; x8 <= buf -> direct-memcpy branch
+  ...
+  188c4: mov  x1, x20                ; buf (0xb4000078a5e58408)
+  188c8: mov  x2, x19                ; len (0x17)
+  188cc: bl   __memcpy               ; return address 0x188d0
+  188d0: ...                         ; = sus_mount_keep_proc_write+0x104
+
+The Oops LR is exactly `sus_mount_keep_proc_write+0x104/0x14c`, i.e. the
+return address of that `bl __memcpy`. The faulting instruction at
+`__memcpy+0x24` is `a9401c26` = `ldp x6, x7, [x1]`, the first 16-byte source
+load.
+
+`llvm-addr2line` on the module maps:
+  0x188c4 / 0x188cc -> kernel/susfs_stash.c:99 (memcpy) inlined at
+                      kernel/sus_mount.c:1750 (susfs_copyin call)
+  0x188d0           -> kernel/sus_mount.c:1757 (after the copy)
+  0x219ac           -> kernel/susfs_stash.c:93 (out-of-line susfs_copyin)
+
+Out-of-line susfs_copyin uses the same `cmp x8, x1; b.ls memcpy` branch at
+0x219f4..0x21a38, so any other `susfs_copyin()` caller is exposed identically.
+Note the out-of-line helper also has a `lsr x8, x19, #31; cbnz brk` size guard
+on the copy_from_user path only.
+
+Upstream status: `fix/218-async-init` has no PR and is 6 commits ahead of the
+common base with main; issue #218 was closed 2026-11-29 after the branch's
+artifact was test-loaded via `ksud insmod`, and main did not take the async
+stash code. No upstream issue mentions `susfs_copyin`, tagged pointers, MTE or
+PAN (GitHub search 2026-12-27).
 
 == 3. Toggle SUSFS off on the device (2026-12-27 18:24 EET) ==
 
