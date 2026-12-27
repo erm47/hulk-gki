@@ -79,10 +79,10 @@ Rules:
     vanilla config only by the 8-line KernelSU block. SHA256
     `cf9891f30151115f185dbb30498e3dda6084a8959f7e5c50db10491f653393c5`.
   - Image has no real SUSFS content: raw `strings | grep -i susfs` = 1,197
-    matches, all from the checkout path `realme-note50-gki-susfs` embedded in
-    source path strings; after stripping that path component the count is 0.
-    CI verification passed with `CONFIG_KSU=y`, no `CONFIG_*SUSFS*`, and zero
-    `susfs` strings.
+    matches, all from the checkout path `realme-note50-gki-susfs` (old repo
+    name, later renamed to `hulk-gki`) embedded in source path strings; after
+    stripping that path component the count is 0. CI verification passed with
+    `CONFIG_KSU=y`, no `CONFIG_*SUSFS*`, and zero `susfs` strings.
   - Manager APK is the standard non-spoofed release for KernelSU-Next `v3.4.2`
     (version `33355`), SHA256
     `774a5511f7034a4930e881114e202319cbdc34c5aaaa5c7c6b6d2902364e4c58`;

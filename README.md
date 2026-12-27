@@ -1,5 +1,8 @@
 # Realme Note 50 (`RMX3834`) GKI 2.0 Kernel — KernelSU-Next + SUSFS LKM
 
+> **Branch:** `realme-note50-gki-ksu` — Realme Note 50 (`RMX3834`) kernel work.
+> Repository `main` is the general [`hulk-gki`](https://github.com/erm47/hulk-gki) entry page.
+
 Custom **Android GKI 2.0 (`5.15`)** kernel for the **Realme Note 50** (`RMX3834` / Unisoc T612), built automatically with GitHub Actions.
 
 The current build is **KernelSU-Next-only**. **In-kernel SUSFS support has been stripped out because it was buggy**; SUSFS is instead provided by the external **SUSFS guard LKM** (`GKI-LKM`), preloaded at boot by a `post-fs-data.d` loader script. Using the external SUSFS guard LKM is the workaround/fix for the broken in-kernel SUSFS implementation.

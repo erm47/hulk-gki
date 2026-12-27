@@ -665,9 +665,9 @@ jobs:
 
           echo "[+] Kernel Image successfully built at $IMAGE_PATH ($(ls -lh "$IMAGE_PATH" | awk '{print $5}'))"
 
-          # The checkout path contains the repository name (which includes "susfs") and is
-          # embedded in source-file path strings inside Image. Strip that path component
-          # before counting so only real SUSFS symbols/strings/headers are matched.
+          # The checkout path (repository name) can be embedded in source-file path
+          # strings inside Image. Strip that path component before counting so only
+          # real SUSFS symbols/strings/headers are matched.
           WORKSPACE_NAME="$(basename "$GITHUB_WORKSPACE")"
           SUSFS_COUNT=$(strings "$IMAGE_PATH" | sed "s|${WORKSPACE_NAME}||g" | grep -ic "susfs" || true)
           echo "[+] SUSFS string occurrences in Image (excluding checkout path): $SUSFS_COUNT"

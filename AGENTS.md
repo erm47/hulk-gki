@@ -1,13 +1,14 @@
 # AGENTS.md — Realme Note 50 GKI Kernel (RMX3834)
 
 Operating notes for agents working on the Realme Note 50 custom GKI 2.0 kernel
-(`erm47/realme-note50-gki-susfs`). Keep verified facts here; unverified
-recollections and experiments belong in `docs/ISSUES.md`.
+(`erm47/hulk-gki`, branch `realme-note50-gki-ksu`). Keep verified facts here;
+unverified recollections and experiments belong in `docs/ISSUES.md`.
 
 ## Project and goal
 
-- Repo: `https://github.com/erm47/realme-note50-gki-susfs`
-- Local working tree: `/home/erm/android/realme_note50/kernel` (clone of `main`).
+- Repo: `https://github.com/erm47/hulk-gki`
+- Branch: `realme-note50-gki-ksu` (repo `main` is the general `hulk-gki` entry page).
+- Local working tree: `/home/erm/android/realme_note50/kernel` (clone of `realme-note50-gki-ksu`).
 - Device: **Realme Note 50** (`RMX3834` / model `RE5C9F` / board
   `ums9230_hulk`), Unisoc UMS9230 / Tiger T612 (2× Cortex-A75 + 6× Cortex-A55),
   stock Android 15, build `RMX3834export_15.H.05`, fingerprint

@@ -142,8 +142,10 @@ What is **kept**:
 
 CI verification fails if the built `.config` lacks `CONFIG_KSU=y`, has any
 `CONFIG_*SUSFS*` option, or the `Image` contains `susfs` strings. The string
-check strips the checkout path first, because the repository name itself
-(`realme-note50-gki-susfs`) is embedded in kernel source-path strings.
+check strips the checkout path first, because the repository/checkout name is
+embedded in kernel source-path strings (the original build was made when the
+repo was named `realme-note50-gki-susfs`, which itself contains `susfs`; the
+repo has since been renamed to `hulk-gki`).
 
 Output artifacts: `boot-kernelsu-next.img` (header v4, kernel only),
 matching `KernelSU_Next_*-release.apk` (standard, non-spoofed latest-release
