@@ -1,5 +1,9 @@
 # hulk-gki
 
+<p align="center">
+  <img src="./assets/hulk-gki-logo.png" alt="hulk-gki logo" width="240">
+</p>
+
 Custom Android GKI 2.0 kernel builds for the Realme Note 50
 (`RMX3834`, Unisoc T612, board `ums9230_hulk`) and related experiments.
 
