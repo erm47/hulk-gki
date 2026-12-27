@@ -15,6 +15,8 @@ The current release uses KernelSU-Next and loads SUSFS through an external
 SUSFS guard loadable kernel module (`GKI-LKM`) from `post-fs-data.d`.
 In-kernel SUSFS support is not included in this build.
 
+> **Update 2026-12-27 (later):** the fixed SUSFS guard LKM is currently **disabled on the test device** after the silent doze resets returned and a kernel Oops was found in `sus_mount_keep_proc_write` (`susfs_guard_lkm`). The KernelSU-Next-only kernel itself works with SUSFS off. Details: [docs/ISSUES.md](docs/ISSUES.md) ISS-005 and `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt`.
+
 Project notes, test records, and issue history are available in
 [AGENTS.md](AGENTS.md) and [docs/](docs/).
 

@@ -1,5 +1,35 @@
 # Notes — Realme Note 50 GKI / SUSFS LKM
 
+## 2026-12-27 later — SUSFS LKM re-triggered silent resets; disabling SUSFS
+
+- With KernelSU-Next-only + fixed SUSFS LKM + loader, the loader log shows
+  **129 post-fs-data runs** between 05:19 and 16:11 EET, with bursts of
+  ~78–83 s boot cycles (e.g. 14:51–15:10: 16 boots). Dropbox
+  `SYSTEM_LAST_KMSG` for those resets is 942 B: three early console lines and
+  `Last boot reason: reboot` — no panic/shutdown trace, the same abrupt-reset
+  signature as the earlier doze reset (`logs/doze-reboot-20261227/`).
+- Found a real kernel panic in the LKM: on the 05:25:57 boot at uptime
+  2262.43 s, process `sh` writing a proc file Oopses:
+  `Internal error: Oops: 000000009600000f [#1] PREEMPT SMP`,
+  `pc : __memcpy+0x24/0x250`,
+  `lr : sus_mount_keep_proc_write+0x104/0x14c [susfs_guard_lkm]`
+  (`proc_reg_write` → `vfs_write` → `__arm64_sys_write`) →
+  `Kernel panic - not syncing: Oops: Fatal exception`
+  (`Last boot reason: kernel_panic,oops:_fatal_exception`).
+- **Toggled SUSFS off** without flashing at 18:24 EET: moved
+  `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` to
+  `/data/adb/susfs-guard-lkm.disabled/10-load-susfs-guard-lkm.sh` (chmod 644),
+  kept `/data/adb/susfs_guard_lkm-fix218.ko`, `ksud susfs autoload` disabled.
+  Rebooted at 18:24:57; after boot `/sys/module/susfs_guard_lkm` is absent,
+  `ksud susfs support/version/variant` return
+  `SUSFS operation not supported, please enable it in kernel`, loader log count
+  remains 129, and `su` works (`uid=0`, `u:r:ksu:s0`).
+- Doze check with SUSFS off: set `stay_on_while_plugged_in` 15→0 and screen off
+  at 18:25:53 → `mWakefulness=Dozing`; uptime 110.54 s (18:26:57), 174.22 s
+  (18:28:01), 277.77 s (18:29:44), no reset. Phone left dozing for long-doze
+  observation. Raw logs: `/home/erm/android/realme_note50/logs/reboot-20261227/`;
+  evidence: `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt`.
+
 ## 2026-12-27 — Current release: KernelSU-Next + external SUSFS LKM
 
 - **Release tag**: `android13-5.15.178_r00-KernelSU-Next` (kernel from Actions

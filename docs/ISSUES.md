@@ -12,8 +12,11 @@ Rules:
 
 ## ISS-001 — Bootloop around doze / deep sleep
 
-- **Status**: open; reproduces on KernelSU+SUSFS + Android 17 GSI; vanilla ACK
-  build passed doze per user report; next test is KernelSU-Next-only.
+- **Status**: open; reproduced on KernelSU+SUSFS + Android 17 GSI (2026-12-27)
+  and again on KernelSU-Next + fixed SUSFS guard LKM (2026-12-27, see ISS-005);
+  vanilla ACK build passed doze per user report. SUSFS LKM disabled on the
+  device 18:24 EET; first screen-off/doze check passed (277.77 s uptime,
+  ~3m51s dozing, no reset); long doze still to confirm.
 - **Reported**: phone bootlooped when entering doze mode; user is not sure it
   was really doze-specific. Environment (stock ROM vs GSI, which kernel build)
   was not recorded.
@@ -63,6 +66,18 @@ Rules:
     entering doze. This clears the vanilla baseline for doze (V1); no uptime or
     log capture was attached to this report. Next layer to test is
     KernelSU-Next-only (V3).
+  - **2026-12-27 later — KernelSU-Next-only + fixed SUSFS guard LKM**:
+    the doze/silent-reset signature returned. Loader log recorded 129
+    post-fs-data runs between 05:19 and 16:11 EET, with bursts of ~78-83 s boot
+    cycles (e.g. 14:51:00–15:10:52: 16 boots). Dropbox `SYSTEM_LAST_KMSG`
+    entries for these resets are 942 B with only the three early console lines
+    and `Last boot reason: reboot` — no panic/shutdown trace, matching the
+    earlier doze-reset signature. After disabling the LKM loader at 18:24 EET
+    and rebooting, screen-off (`mWakefulness=Dozing` at 18:25:53) stayed up:
+    uptime 110.54 s (18:26:57), 174.22 s (18:28:01), 277.77 s (18:29:44), no
+    reset, `/sys/module/susfs_guard_lkm` absent. Full evidence:
+    `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` and
+    `/home/erm/android/realme_note50/logs/reboot-20261227/`.
 
 - **KernelSU-Next-only build evidence (run `52038639497`, commit `be7ab80`,
   GitHub Actions completed success)**:
@@ -165,8 +180,9 @@ Rules:
 
 ## ISS-005 — SUSFS guard LKM load → panic / reboot on Unisoc watchdog
 
-- **Status**: fixed at the LKM layer on device; boot persistence verified across
-  reboot (2026-12-27 05:25:57 EET).
+- **Status**: LKM **disabled on device** (2026-12-27 18:24 EET) after silent
+  resets returned and a real LKM Oops was found; earlier boot persistence had
+  been verified across reboot at 05:25:57 EET.
 - **Environment**: KernelSU-Next-only ACK build (`52038639497`), KernelSU-Next
   `v3.4.2`/`ksud 3.4.2`, Realme Note 50 (RMX3834, Unisoc T612), stock release
   `5.15.178-android13-8-g0ff3dab2ed1b-ab36`.
@@ -247,8 +263,40 @@ Rules:
     uptime).
   - Loader script copy kept in repo at `susfs-lkm/10-load-susfs-guard-lkm.sh`
     (SHA256 `09e4e9948f02ac95b9ac4bd2d1e629aa1dd31da4c8ac6c058bb353e9d30499ab`).
+- **Later 2026-12-27 — silent resets returned, Oops confirmed, LKM disabled**:
+  - Loader log `/data/adb/susfs_guard_lkm-load.log`: 129 post-fs-data runs
+    from 05:19:04 to 16:11:02 EET (two with unset 1970 clock), including bursts
+    of ~78-83 s boot cycles (11:35–11:53, 12:17–12:40, 12:52–13:04,
+    13:21–14:38, 14:51–15:10).
+  - Dropbox `SYSTEM_LAST_KMSG` for the abrupt resets: 942 B, three early
+    console lines, `Last boot reason: reboot`; no panic or shutdown trace
+    (same signature as the earlier doze reset).
+  - Confirmed kernel Oops on the 05:25:57 boot at uptime 2262.43 s
+    (`SYSTEM_LAST_KMSG@1798344802994.txt.gz`, logged 06:13:22 EET; reset
+    ~06:03:39, next loader run 06:03:51):
+    `Internal error: Oops: 000000009600000f [#1] PREEMPT SMP`, CPU 6 PID 10388
+    `Comm: sh`, `pc : __memcpy+0x24/0x250`,
+    `lr : sus_mount_keep_proc_write+0x104/0x14c [susfs_guard_lkm]`,
+    call trace `proc_reg_write` → `vfs_write` → `ksys_write` →
+    `__arm64_sys_write`, then `Kernel panic - not syncing: Oops: Fatal exception`;
+    boot reason `kernel_panic,oops:_fatal_exception`.
+  - Toggled SUSFS off without flashing: moved
+    `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` to
+    `/data/adb/susfs-guard-lkm.disabled/10-load-susfs-guard-lkm.sh` (chmod 644),
+    kept `/data/adb/susfs_guard_lkm-fix218.ko`, `ksud susfs autoload status`
+    disabled. Rebooted via `adb reboot` at 18:24:57 EET (online 18:25:26).
+  - Post-toggle verification: `/data/adb/post-fs-data.d` empty; loader log
+    count still 129; `/sys/module/susfs_guard_lkm` absent;
+    `ksud susfs support/version/variant` all report
+    `SUSFS operation not supported, please enable it in kernel`; `su` works
+    (`uid=0 context=u:r:ksu:s0`); kernel banner stock/unchanged.
+  - Screen-off/doze check with SUSFS off (`stay_on_while_plugged_in` 15→0,
+    keyevent 223 sleep at 18:25:53): `mWakefulness=Dozing`; uptime 110.54 s
+    (18:26:57), 174.22 s (18:28:01), 277.77 s (18:29:44), no reset, SUSFS absent.
+  - Raw logs archived at `/home/erm/android/realme_note50/logs/reboot-20261227/`;
+    excerpt: `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt`.
 - **Not yet tested**: SUSFS rules/module layer (no rules loaded); long doze
-  stability with the fixed LKM.
+  stability with the fixed LKM (currently disabled on device).
 - **Evidence excerpt**: `docs/evidence/2026-12-27-iss-005-susfs-lkm.txt`.
 
 ---
@@ -263,3 +311,5 @@ Rules:
 | 2026-12-27 | KernelSU-Next-only (52038639497) + embedded KernelSU-Next v3.4.2 SUSFS LKM | `ksud susfs load` on device | - | - | - | - | **panic/reboot** at ~2.0 s from Unisoc `native_hang_monitor` 2000 ms module-load watchdog; pstore captured; device rebooted cleanly, no persistent change; see ISS-005 |
 | 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM (`inforcqb` fix/218-async-init artifact 15307928017) | `ksud insmod` on device | not tested | - | - | - | loaded OK; `init` returned in ~0.8 s, async complete at +5.71 s; `SUSFS v2.3.0 / GKI-LKM / Supported`, standard features; `.ko` SHA256 `9df65a5d…`; boot loader script installed; see ISS-005 |
 | 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM + `post-fs-data.d` loader | Device reboot; boot-time load verified | not tested (long doze untested) | untested | untested | untested | loader loaded fixed LKM at 05:25:57 EET; `ksud susfs support` = Supported; `v2.3.0 / GKI-LKM`; safety marker absent; `autoload` disabled; release `android13-5.15.178_r00-KernelSU-Next` published with LKM + loader; see ISS-005 |
+| 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM + loader, later use | 129 loader boots 05:19–16:11; bursts of ~80 s boot cycles; Oops in `sus_mount_keep_proc_write` | **fail** (abrupt "reboot" resets; 942 B last-kmsg, no panic) | untested | untested | untested | Oops at 2262.43 s uptime on 05:25:57 boot: `pc __memcpy`, `lr sus_mount_keep_proc_write+0x104/0x14c [susfs_guard_lkm]`, panic `Oops: Fatal exception`; evidence `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` |
+| 2026-12-27 | KernelSU-Next-only (52038639497), SUSFS LKM **disabled** (loader moved to `/data/adb/susfs-guard-lkm.disabled/`) | Rebooted 18:24:57; screen off & dozing 18:25:53 | **pass (short)**: 277.77 s uptime, ~3m51s dozing, no reset | untested | untested | untested | `/sys/module/susfs_guard_lkm` absent; `ksud susfs support` = not supported; root works; long doze still pending; `stay_on_while_plugged_in` temporarily 0 |

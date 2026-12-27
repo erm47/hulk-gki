@@ -5,6 +5,13 @@ KernelSU-Next-only kernel. In-kernel SUSFS support is excluded because of
 unresolved stability issues. SUSFS is provided at runtime by the external
 **SUSFS guard LKM** (`susfs_guard_lkm`, variant `GKI-LKM`).
 
+> **Status 2026-12-27 (later):** this fixed LKM is currently **disabled on the
+> test device** after the silent doze resets returned and a kernel Oops was
+> found in `sus_mount_keep_proc_write` (`susfs_guard_lkm`). The loader script was
+> moved to `/data/adb/susfs-guard-lkm.disabled/` and the device rebooted with
+> SUSFS unsupported. See `docs/ISSUES.md` ISS-005 and
+> `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt`.
+
 ## Files
 
 - `10-load-susfs-guard-lkm.sh` — boot loader script installed to
