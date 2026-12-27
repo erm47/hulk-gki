@@ -1,114 +1,35 @@
-# Realme Note 50 (`RMX3834`) GKI 2.0 Kernel — KernelSU-Next + SUSFS LKM
+# hulk-gki
 
-Custom **Android GKI 2.0 (`5.15`)** kernel for the **Realme Note 50** (`RMX3834` / Unisoc T612), built automatically with GitHub Actions.
+Custom Android GKI 2.0 kernel builds for **Realme Note 50** (`RMX3834` / Unisoc T612, board `ums9230_hulk`) and related experiments.
 
-The current build is **KernelSU-Next-only**. **In-kernel SUSFS support has been stripped out because it was buggy**; SUSFS is instead provided by the external **SUSFS guard LKM** (`GKI-LKM`), preloaded at boot by a `post-fs-data.d` loader script. Using the external SUSFS guard LKM is the workaround/fix for the broken in-kernel SUSFS implementation.
-
-> Local working notes, issue tracker, test protocol and evidence: see [AGENTS.md](AGENTS.md) and [docs/](docs/).
+This `main` branch is the repository entry page only. Kernel sources, documentation, CI workflows and setup notes live on the device/flavor branches.
 
 ---
 
-## 📦 Current Release — KernelSU-Next + SUSFS LKM
+## Branches
 
-Release tag: **`android13-5.15.178_r00-KernelSU-Next`**
-
-| File | Description |
-|------|-------------|
-| **`boot-kernelsu-next.img`** | KernelSU-Next kernel image (header v4, kernel only — matches stock `boot_a` shape), SELinux Enforcing. Stock vermagic/banner, `CONFIG_KSU=y`, no `CONFIG_KSU_SUSFS*` and no in-kernel SUSFS. |
-| **`KernelSU_Next_v3.4.2_33355-release.apk`** | Matching standard (non-spoofed) KernelSU-Next Manager APK. |
-| **`susfs_guard_lkm-fix218.ko`** | External SUSFS guard LKM (`v2.3.0`, `GKI-LKM`) providing SUSFS at runtime. Built from [`inforcqb/susfs4ksu-for-lkm`](https://github.com/inforcqb/susfs4ksu-for-lkm) `fix/218-async-init` (Actions run `46255693139`, artifact `15307928017`). SHA256: `9df65a5d47ed42be231dc58e183eb8c4f9c4c41572c225c66426ed5a149db951`. |
-| **`10-load-susfs-guard-lkm.sh`** | Boot loader script for `/data/adb/post-fs-data.d/`. Preloads the LKM at boot, logs to `/data/adb/susfs_guard_lkm-load.log`, and keeps a one-shot safety marker so a failed load cannot boot-loop. |
-| **`kernel.config`** | Built kernel `.config`. |
-| **`SHA256SUMS.txt`** / **`MD5SUMS.txt`** | Checksums for the release payload files. |
-
-The LKM and loader script are also documented in [susfs-lkm/README.md](susfs-lkm/README.md).
+| Branch | Purpose |
+|--------|---------|
+| [`realme-note50-gki-ksu`](https://github.com/erm47/hulk-gki/tree/realme-note50-gki-ksu) | **Active** — Realme Note 50 (`RMX3834`) GKI 2.0 kernel: KernelSU-Next + external SUSFS guard LKM. In-kernel SUSFS support was stripped out because it was buggy; SUSFS is provided by the external async-init guard LKM (`GKI-LKM`). |
+| [`main`](https://github.com/erm47/hulk-gki/tree/main) | General repository entry point (this page). |
 
 ---
 
-## ⚡ How to Flash
+## Releases
 
-> [!IMPORTANT]
-> - Always use **`adb reboot fastboot`** to enter **`fastbootd`**. Do **NOT** use `adb reboot bootloader`.
-> - This bootloader has **no `fastboot boot`**.
-> - The Realme Note 50 unlock exploit already handles AVB. You do **not** need to flash `vbmeta` or disable verity.
+Published builds are on the [Releases](https://github.com/erm47/hulk-gki/releases) page.
 
-1. Reboot into **fastbootd**:
-   ```bash
-   adb reboot fastboot
-   ```
-2. Flash the boot image:
-   ```bash
-   fastboot flash boot boot-kernelsu-next.img
-   ```
-3. Reboot back to Android:
-   ```bash
-   fastboot reboot
-   ```
-
-Recovery: reflash the stock `boot_a` from your Realme Note 50 backup.
+- **Current Realme Note 50 build:** [`android13-5.15.178_r00-KernelSU-Next`](https://github.com/erm47/hulk-gki/releases/tag/android13-5.15.178_r00-KernelSU-Next) — KernelSU-Next + SUSFS LKM (`boot-kernelsu-next.img`, matching Manager APK, `susfs_guard_lkm-fix218.ko`, loader script, config, checksums).
 
 ---
 
-## 🔧 Setup After Flashing
+## Getting started
 
-1. Install **`KernelSU_Next_v3.4.2_33355-release.apk`** and open it once so KernelSU-Next sets up root and `/data/adb`.
-2. Push the SUSFS guard LKM and loader script to the phone, then install them with root:
-   ```bash
-   adb push susfs_guard_lkm-fix218.ko /data/local/tmp/
-   adb push 10-load-susfs-guard-lkm.sh /data/local/tmp/
-   adb shell su -c 'mkdir -p /data/adb/post-fs-data.d && cp /data/local/tmp/susfs_guard_lkm-fix218.ko /data/adb/ && cp /data/local/tmp/10-load-susfs-guard-lkm.sh /data/adb/post-fs-data.d/ && chmod 600 /data/adb/susfs_guard_lkm-fix218.ko && chmod 755 /data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh && rm -f /data/local/tmp/susfs_guard_lkm-fix218.ko /data/local/tmp/10-load-susfs-guard-lkm.sh'
-   ```
-3. Reboot the phone. At `post-fs-data`, the loader preloads the LKM before KernelSU's built-in SUSFS autoload.
-4. Verify:
-   ```bash
-   adb shell su -c '/data/adb/ksud susfs support; /data/adb/ksud susfs version; /data/adb/ksud susfs variant; cat /data/adb/susfs_guard_lkm-load.log'
-   ```
-   Expected: `Supported`, `v2.3.0`, `GKI-LKM`, and a log entry showing the LKM loaded.
-
-Notes:
-- Keep `ksud susfs autoload` disabled (`/data/adb/ksud susfs autoload status` → `disabled`). The loader script is the single place that loads the fixed LKM.
-- Once the guard LKM is loaded, `ksud susfs load` detects the existing `v2.3.0` supercall and skips the older LKM embedded in KernelSU-Next v3.4.2.
-- The SUSFS rules / userspace module layer is **not** configured by this loader and has not been packaged/tested yet.
+- **Realme Note 50:** see the [`realme-note50-gki-ksu` README](https://github.com/erm47/hulk-gki/blob/realme-note50-gki-ksu/README.md) for release contents, fastbootd flashing, SUSFS LKM setup and verification, and limitations.
+- **Detailed notes / test log:** [`realme-note50-gki-ksu/docs/`](https://github.com/erm47/hulk-gki/tree/realme-note50-gki-ksu/docs)
 
 ---
 
-## ✨ Key Features
+## Status
 
-- **KernelSU-Next root** — `CONFIG_KSU=y`, standard KernelSU-Next v3.4.2 Manager, SELinux Enforcing.
-- **SUSFS via external guard LKM** — runtime SUSFS core (`SUS_PATH`, `SUS_MOUNT`, `SUS_KSTAT`, `SPOOF_UNAME`, `ENABLE_LOG`, `HIDE_KSU_SUSFS_SYMBOLS`, `SPOOF_CMDLINE_OR_BOOTCONFIG`, `OPEN_REDIRECT`, `SUS_MAP`). No in-kernel SUSFS patches, config options, strings, or module/rules.
-- **Stock-compatible kernel identity** — stock suffix `-android13-8-g0ff3dab2ed1b-ab36`, stock banner timestamp/compiler string, so stock vendor modules from `vendor_boot` load cleanly.
-- **Unisoc T612 suspend/idle config** — keeps the stock Unisoc platform and suspend/CPU-idle options.
-- **Boot-persistent LKM loader** — preloads the fixed LKM at `post-fs-data` with a bootloop safety marker and log.
-
----
-
-## ⚠️ Known Issues / Limitations
-
-1. **In-kernel SUSFS is removed** — the kernel-side SUSFS implementation was buggy; use this KernelSU-Next build together with the external SUSFS guard LKM instead of the legacy SukiSU-Ultra + in-kernel SUSFS images.
-2. **SUSFS rules layer not tested** — the guard LKM exposes SUSFS support, but no rules/module zip is loaded by default.
-3. **Detector coverage is incomplete (ISS-004)** — banking apps and adb-based AI app checks could still detect root; measure and fix verified gaps only.
-4. **`/proc/config.gz` and kheaders are not spoofed** in the KernelSU-Next-only build (unlike the legacy SukiSU-Ultra + SUSFS builds).
-5. **Legacy releases** — older `SukiSU-Ultra-SUSFS` and `KernelSU-SUSFS` releases remain on the Releases page for reference. They use the legacy in-kernel SUSFS integration and SukiSU-Ultra (deprecated).
-
----
-
-## 🛠️ How to Trigger a New Build on GitHub
-
-1. Open the **Actions** tab on GitHub.
-2. Select **Build Realme Note 50 GKI 2.0 (SUSFS + Enforcing & Permissive)**.
-3. Click **Run workflow** with:
-   - `root_flavor`: **`KernelSU-Next`**
-   - `enable_susfs`: **`false`** (KernelSU-Next-only; no in-kernel SUSFS)
-   - leave `kernel_tag` at `android13-5.15.178_r00`
-4. Click **Run workflow**.
-
-The workflow still supports `SukiSU-Ultra`, `KernelSU`, `KernelSU-Next`, and `Vanilla`; see [docs/BUILD.md](docs/BUILD.md) for inputs and per-flavor behavior.
-
----
-
-## 📜 Credits
-
-- [Google Android Common Kernel (ACK)](https://android.googlesource.com/kernel/common)
-- [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)
-- [SUSFS guard LKM (`inforcqb/susfs4ksu-for-lkm`)](https://github.com/inforcqb/susfs4ksu-for-lkm)
-- [SUSFS (`simonpunk/susfs4ksu`)](https://gitlab.com/simonpunk/susfs4ksu)
+Experimental custom kernel builds. Test on your own device and keep a stock `boot_a` backup for recovery. Nothing is flashed automatically.
