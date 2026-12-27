@@ -64,6 +64,7 @@ Layers (in order; do not skip):
 | V1 | Vanilla ACK kernel (`root_flavor=Vanilla`, no KSU, no SUSFS) → `boot-vanilla.img` |
 | V2 | V1 with config deltas aligned to stock (e.g. LTO) |
 | V3 | V2 + KernelSU-Next only (no SUSFS) |
+| V3-LKM | V3 + SUSFS guard LKM (async-init fix; no in-kernel SUSFS patches) |
 | V4 | V3 + SUSFS kernel patches (no module/rules) |
 | V5 | V4 + SUSFS module rules, added one feature at a time |
 

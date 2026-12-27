@@ -69,6 +69,7 @@ recollections and experiments belong in `docs/ISSUES.md`.
 | ISS-002 | SUSFS on stock ROM → launcher crash-loop | open, needs repro |
 | ISS-003 | Gemini app missing some buttons (also with broken microG build) | open, may not be kernel |
 | ISS-004 | Root still detectable: banking apps; AI apps via adb (no root) access | open |
+| ISS-005 | SUSFS guard LKM load triggers Unisoc 2 s watchdog panic (old synchronous v3.4.2 embedded LKM) | fixed at LKM layer (fixed async-init LKM loaded & verified; boot loader reboot test pending) |
 
 ## Debugging strategy (agreed order)
 
