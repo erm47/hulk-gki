@@ -123,6 +123,7 @@ recollections and experiments belong in `docs/ISSUES.md`.
 
 - `docs/DEVICE_NOTES.md` — hardware, stock baseline facts, log sources.
 - `docs/ISSUES.md` — issue tracker + experiment log.
+- `docs/notes.md` — operational notes (SUSFS guard LKM fix vs KernelSU-Next embedded LKM).
 - `docs/BUILD.md` — CI inputs, build steps, config diffing.
 - `docs/TESTING.md` — flash/recovery protocol, test matrix, doze test.
 - `docs/ROOT_HIDING.md` — what is hidden/exposed, detector checklist.
