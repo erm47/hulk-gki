@@ -93,6 +93,13 @@ recollections and experiments belong in `docs/ISSUES.md`.
   release suffix, SELinux config, and the Unisoc platform/suspend config
   block (all `=y` in stock config). Output: `boot-vanilla.img` (header v4,
   kernel only) + `kernel.config`. `enable_susfs` is ignored for Vanilla.
+- **KernelSU-Next-only path**: `root_flavor=KernelSU-Next` with
+  `enable_susfs=false` (also `IS_KSU_NEXT_ONLY=1`). Installs KernelSU-Next
+  (empty `ksu_branch` → latest tag), skips the SukiSU python patches, all
+  SUSFS steps, stock-config spoof, kheaders sanitization, and dual-SELinux
+  tag. Output: `boot-kernelsu-next.img` (header v4, kernel only), standard
+  KernelSU-Next Manager APK, `kernel.config`. CI verifies `CONFIG_KSU=y`,
+  no `CONFIG_KSU_SUSFS`, and no `susfs` strings in `Image`.
 - For non-vanilla flavors: `CONFIG_KSU=y` is always appended; SUSFS configs
   are appended only when `enable_susfs=true`.
 - **Workflow ↔ BUGFIX_LOG drift**: `BUGFIX_LOG.md` says the unconditional

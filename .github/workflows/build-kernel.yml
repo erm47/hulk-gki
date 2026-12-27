@@ -29,7 +29,7 @@ on:
           - '5.15'
         default: '5.15'
       root_flavor:
-        description: 'Root Provider (Vanilla = no root provider, no SUSFS)'
+        description: 'Root Provider (Vanilla = no root; KernelSU-Next + enable_susfs=false = KernelSU-Next-only)'
         required: true
         type: choice
         options:
@@ -39,7 +39,7 @@ on:
           - Vanilla
         default: SukiSU-Ultra
       ksu_branch:
-        description: 'Root Provider Branch or Tag (defaults: builtin for SukiSU-Ultra, main for KernelSU, next for KernelSU-Next)'
+        description: 'Root Provider Branch or Tag (defaults: builtin for SukiSU-Ultra, main for KernelSU, latest tagged release for KernelSU-Next)'
         required: false
         type: string
         default: ''
@@ -84,6 +84,12 @@ jobs:
           FLAVOR="${{ inputs.root_flavor }}"
           SUSFS="${{ inputs.enable_susfs }}"
 
+          if [ "$FLAVOR" = "KernelSU-Next" ] && [ "$SUSFS" != "true" ]; then
+            echo "IS_KSU_NEXT_ONLY=1" >> "$GITHUB_ENV"
+          else
+            echo "IS_KSU_NEXT_ONLY=0" >> "$GITHUB_ENV"
+          fi
+
           if [ "$FLAVOR" = "Vanilla" ]; then
             echo "IS_VANILLA=1" >> "$GITHUB_ENV"
             echo "ARTIFACT_NAME=Realme-Note-50-GKI2.0-${TAG}-vanilla" >> "$GITHUB_ENV"
@@ -123,7 +129,34 @@ jobs:
             echo "ARTIFACT_NAME=Realme-Note-50-GKI2.0-${TAG}-${SLUG}" >> "$GITHUB_ENV"
             echo "RELEASE_TAG=${TAG}-${SLUG}" >> "$GITHUB_ENV"
             echo "RELEASE_NAME=Realme Note 50 GKI 2.0 (${TAG}) — ${SLUG_LABEL}" >> "$GITHUB_ENV"
-            cat > "$GITHUB_WORKSPACE/release-body.md" <<'EOF'
+            if [ "$FLAVOR" = "KernelSU-Next" ] && [ "$SUSFS" != "true" ]; then
+              cat > "$GITHUB_WORKSPACE/release-body.md" <<'EOF'
+          ### Realme Note 50 (`RMX3834` / Unisoc T612) GKI 2.0 Kernel — KernelSU-Next-only (experimental)
+
+          Experimental **KernelSU-Next-only** build: KernelSU-Next kernel integration with
+          **no SUSFS kernel patches, no SUSFS module, and no SUSFS rules**.
+
+          #### Included
+          - **`boot-kernelsu-next.img`** — KernelSU-Next kernel, header v4, kernel only (matches stock `boot_a` shape)
+          - **KernelSU-Next Manager APK** — matching standard (non-spoofed) manager from `KernelSU-Next/KernelSU-Next` latest release
+          - **`kernel.config`** — the built `.config`
+          - **`SHA256SUMS.txt`** / **`MD5SUMS.txt`** — checksums
+
+          #### How to Flash
+          > **Important**: use `adb reboot fastboot` (fastbootd), **not** `adb reboot bootloader`.
+          > This bootloader does not support `fastboot boot`.
+
+          ```bash
+          adb reboot fastboot
+          fastboot flash boot boot-kernelsu-next.img
+          fastboot reboot
+          ```
+
+          Install the matching **KernelSU-Next** Manager APK, then open it and reboot.
+          Recovery: reflash the stock `boot_a` from the Realme Note 50 backup.
+          EOF
+            else
+              cat > "$GITHUB_WORKSPACE/release-body.md" <<'EOF'
           ### Realme Note 50 (`RMX3834` / Unisoc T612) GKI 2.0 Kernel
 
           Built with **__ROOT_FLAVOR__** and **SUSFS** root hiding.
@@ -148,7 +181,8 @@ jobs:
           #### Setup
           Install the **__ROOT_FLAVOR__** manager APK, open it, install `susfs4ksu-module.zip` as a module, then reboot.
           EOF
-            sed -i "s/__ROOT_FLAVOR__/${FLAVOR}/g" "$GITHUB_WORKSPACE/release-body.md"
+              sed -i "s/__ROOT_FLAVOR__/${FLAVOR}/g" "$GITHUB_WORKSPACE/release-body.md"
+            fi
           fi
 
       - name: Maximize Runner Disk Space
@@ -227,8 +261,12 @@ jobs:
           elif [ "${{ inputs.root_flavor }}" = "KernelSU-Next" ]; then
             echo "[*] Installing KernelSU-Next..."
             KSU_ARG="${{ inputs.ksu_branch }}"
-            [ -z "$KSU_ARG" ] && KSU_ARG="next"
-            curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s "$KSU_ARG"
+            if [ -z "$KSU_ARG" ]; then
+              echo "[*] No ksu_branch provided: installing latest tagged KernelSU-Next release..."
+              curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash
+            else
+              curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s "$KSU_ARG"
+            fi
           else
             echo "[*] Installing official KernelSU..."
             KSU_ARG="${{ inputs.ksu_branch }}"
@@ -236,8 +274,11 @@ jobs:
             curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s "$KSU_ARG"
           fi
 
-          echo "[*] Patching KSU SELinux rules, selinux_hide, and mount_hide..."
-          python3 -c '
+          if [ "${{ inputs.root_flavor }}" = "KernelSU-Next" ] && [ "${{ inputs.enable_susfs }}" != "true" ]; then
+            echo "[*] KernelSU-Next-only build: skipping SukiSU-specific SELinux/mount/selinux_hide patches"
+          else
+            echo "[*] Patching KSU SELinux rules, selinux_hide, and mount_hide..."
+            python3 -c '
           import glob
 
           # 1. Add custom GSI SELinux domains (magisk, su) after backup_sepolicy is snapshotted,
@@ -302,6 +343,7 @@ jobs:
                   f.write(c)
               print(f"[+] Disabled -ENOENT mount_hide in {mh} in favor of SUSFS mount filtering")
           '
+          fi
 
       - name: Apply SUSFS Patches & Integrate Core Files
         if: ${{ inputs.enable_susfs && inputs.root_flavor != 'Vanilla' }}
@@ -555,6 +597,8 @@ jobs:
 
           if [ "${{ inputs.root_flavor }}" = "Vanilla" ]; then
             echo "[*] Vanilla build: leaving /proc/config.gz real (no stock-config spoof) and skipping kheaders sanitization"
+          elif [ "${{ inputs.root_flavor }}" = "KernelSU-Next" ] && [ "${{ inputs.enable_susfs }}" != "true" ]; then
+            echo "[*] KernelSU-Next-only build: leaving /proc/config.gz real (no stock-config spoof) and skipping kheaders sanitization"
           else
             if [ "${{ inputs.spoof_stock_config }}" = "true" ] && [ -f "${{ github.workspace }}/config/stock_defconfig" ]; then
               echo "[*] Installing Realme Note 50 stock config to spoof /proc/config.gz..."
@@ -640,6 +684,24 @@ jobs:
               exit 1
             fi
             echo "[+] Vanilla build verified: no CONFIG_KSU enabled"
+          fi
+
+          if [ "${{ inputs.root_flavor }}" = "KernelSU-Next" ] && [ "${{ inputs.enable_susfs }}" != "true" ]; then
+            if [ -n "$CONFIG_PATH" ]; then
+              if ! grep -q "^CONFIG_KSU=y" "$CONFIG_PATH"; then
+                echo "::error::KernelSU-Next-only build is missing CONFIG_KSU=y in $CONFIG_PATH!"
+                exit 1
+              fi
+              if grep -q "^CONFIG_KSU_SUSFS=y" "$CONFIG_PATH"; then
+                echo "::error::KernelSU-Next-only build has CONFIG_KSU_SUSFS enabled in $CONFIG_PATH!"
+                exit 1
+              fi
+            fi
+            if [ "$SUSFS_COUNT" != "0" ]; then
+              echo "::error::KernelSU-Next-only build Image contains SUSFS strings ($SUSFS_COUNT occurrences)!"
+              exit 1
+            fi
+            echo "[+] KernelSU-Next-only build verified: CONFIG_KSU=y, no SUSFS config or strings"
           fi
 
           echo "BUILT_IMAGE=$IMAGE_PATH" >> $GITHUB_ENV
@@ -769,6 +831,21 @@ jobs:
                 curl -sSL -o "artifacts/$(basename "$SPOOFED_URL")" "$SPOOFED_URL"
               fi
             }
+          elif [ "${{ inputs.root_flavor }}" = "KernelSU-Next" ]; then
+            echo "[*] Fetching KernelSU-Next standard (non-spoofed) Manager APK..."
+            gh release download -R KernelSU-Next/KernelSU-Next -p "KernelSU_Next_*-release.apk" -D artifacts/ || true
+            find artifacts -maxdepth 1 -type f -name "*spoofed*.apk" -delete
+            if ! ls artifacts/KernelSU_Next_*-release.apk >/dev/null 2>&1; then
+              echo "[!] gh download missing, falling back to GitHub API..."
+              APK_URL=$(curl -fsSL https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest | jq -r '.assets[] | select(.name | endswith("-release.apk")) | select(.name | contains("spoofed") | not) | .browser_download_url' | head -n 1)
+              if [ -n "$APK_URL" ] && [ "$APK_URL" != "null" ]; then
+                curl -fsSL -o "artifacts/$(basename "$APK_URL")" "$APK_URL"
+              fi
+            fi
+            if ! ls artifacts/KernelSU_Next_*-release.apk >/dev/null 2>&1; then
+              echo "::error::KernelSU-Next Manager APK download failed"
+              exit 1
+            fi
           fi
           echo "[+] Manager APK assets:"
           ls -lh artifacts/*.apk 2>/dev/null || echo "No Manager APK downloaded"
@@ -794,6 +871,15 @@ jobs:
               -o artifacts/boot-vanilla.img
             rm -f artifacts/Image
             echo "[+] Generated artifacts/boot-vanilla.img ($(ls -lh artifacts/boot-vanilla.img | awk '{print $5}'))"
+          elif [ "${{ inputs.root_flavor }}" = "KernelSU-Next" ] && [ "${{ inputs.enable_susfs }}" != "true" ]; then
+            echo "[*] KernelSU-Next-only build: packaging single boot-kernelsu-next.img (header v4, kernel only)..."
+            cp "$BUILT_IMAGE" artifacts/Image
+            python3 "${{ github.workspace }}/tools/mkbootimg/mkbootimg" \
+              --header_version 4 \
+              --kernel artifacts/Image \
+              -o artifacts/boot-kernelsu-next.img
+            rm -f artifacts/Image
+            echo "[+] Generated artifacts/boot-kernelsu-next.img ($(ls -lh artifacts/boot-kernelsu-next.img | awk '{print $5}'))"
           else
             # 1. Copy raw Enforcing Image
             cp "$BUILT_IMAGE" artifacts/Image

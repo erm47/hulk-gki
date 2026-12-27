@@ -12,11 +12,11 @@ kernel build or full ACK clone.
 | `kernel_release_suffix` | `-android13-8-g0ff3dab2ed1b-ab36` | forced release string (stock vermagic) |
 | `android_version` | `android13` | |
 | `kernel_version` | `5.15` | |
-| `root_flavor` | `SukiSU-Ultra` | options: `SukiSU-Ultra`, `KernelSU`, `KernelSU-Next`, `Vanilla` |
-| `ksu_branch` | `''` → `builtin` / `main` / `next` | per flavor |
-| `enable_susfs` | `true` | gates SUSFS patch steps, **not** the CONFIG injection |
+| `root_flavor` | `SukiSU-Ultra` | options: `SukiSU-Ultra`, `KernelSU`, `KernelSU-Next`, `Vanilla`; `KernelSU-Next` + `enable_susfs=false` = KernelSU-Next-only path |
+| `ksu_branch` | `''` → `builtin` / `main` / latest tag | per flavor; empty KernelSU-Next installs the latest tagged release |
+| `enable_susfs` | `true` | gates SUSFS patch/config/module steps (ignored for Vanilla) |
 | `susfs_branch` | `gki-android13-5.15` | branch in `simonpunk/susfs4ksu` |
-| `spoof_stock_config` | `true` | makes `/proc/config.gz` show `config/stock_defconfig` |
+| `spoof_stock_config` | `true` | makes `/proc/config.gz` show `config/stock_defconfig` (skipped for Vanilla and KernelSU-Next-only) |
 | `create_release` | `true` | publishes a GitHub release |
 
 ## What the workflow does (in order)
@@ -24,8 +24,9 @@ kernel build or full ACK clone.
 1. **Sync ACK**: `repo init` with the tag; removes `common-modules/virtual-device`
    and `kernel/tests`; checks out the `common` project at the tag.
 2. **Root provider**: runs the flavor's `kernel/setup.sh` (`SukiSU-Ultra` →
-   `builtin` branch; `KernelSU-Next` → `next`; `KernelSU` → `main`).
-3. **SukiSU/Custom patches** (python, in-place):
+   `builtin` branch; `KernelSU-Next` → latest tagged release unless
+   `ksu_branch` is set; `KernelSU` → `main`).
+3. **SukiSU/Custom patches** (python, in-place; skipped for KernelSU-Next-only):
    - injects `magisk` and `su` permissive SELinux domains into
      `selinux/rules.c` and enables `ksu_selinux_hide_enabled` after
      `backup_sepolicy`;
@@ -35,7 +36,7 @@ kernel build or full ACK clone.
    - Note: `BUGFIX_LOG.md` claims the `magisk`/`su` injection was removed, but
      the workflow still does it. Files only exist for SukiSU-Ultra (`builtin`);
      the other flavors may not have `mount_hide.c`/`selinux_hide.c`.
-4. **SUSFS** (if `enable_susfs`):
+4. **SUSFS** (if `enable_susfs`; skipped for KernelSU-Next-only):
    - clones `susfs4ksu` at `susfs_branch`;
    - for non-SukiSU flavors applies `kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch`
      into the root provider dir (`KernelSU` or `KernelSU-Next`);
@@ -49,11 +50,13 @@ kernel build or full ACK clone.
    - appends `CONFIG_KSU=y`, SUSFS options, and "doze/Unisoc" options to
      `gki_defconfig` (unconditional — even without SUSFS/root provider changes);
    - forces SELinux options;
-   - if `spoof_stock_config`: copies `config/stock_defconfig` to
-     `arch/arm64/configs/stock_defconfig` and makes `kernel/Makefile` embed it
-     as `config_data` (so `/proc/config.gz` shows stock);
+   - if `spoof_stock_config` (skipped for Vanilla and KernelSU-Next-only):
+     copies `config/stock_defconfig` to `arch/arm64/configs/stock_defconfig`
+     and makes `kernel/Makefile` embed it as `config_data` (so
+     `/proc/config.gz` shows stock);
    - patches `kernel/gen_kheaders.sh` to drop `susfs*.h` / `include/config/ksu*`
-     / `CONFIG_KSU` lines from `kheaders.tar.xz`;
+     / `CONFIG_KSU` lines from `kheaders.tar.xz` (skipped for Vanilla and
+     KernelSU-Next-only);
    - spoofs banner/timestamp/compile user (`VERSION=1`, `Thu Mar 12 04:26:13 UTC 2026`,
      `build-user@build-host`), release suffix, drops `-dirty`;
    - removes `check_defconfig` in `build.config.gki` and ABI export files.
@@ -65,12 +68,15 @@ kernel build or full ACK clone.
    configures `susfs4ksu-module.zip` scripts (ACV log spoofing, bootconfig
    spoof, uname timestamp, `enable_log 0`, resetprop verified-boot props,
    sus paths for recovery/loop paths, …).
-8. **Manager APK**: downloads SukiSU-Ultra spoofed APK **only** for
-   `SukiSU-Ultra`. Other flavors get no APK step.
+8. **Manager APK**: downloads the SukiSU-Ultra spoofed APK for `SukiSU-Ultra`,
+   and the standard (non-spoofed) latest-release APK for `KernelSU-Next`.
+   Other flavors get no APK step (KernelSU-Next fails if its APK cannot be
+   fetched).
 9. **Package**: builds `boot-enforcing.img` and `boot-permissive.img`
    (header v4, kernel only — same shape as stock `boot_a`) from the same
-   `Image` by flipping the embedded `RMX3834_SELINUX_MODE` tag; writes
-   `SHA256SUMS.txt` / `MD5SUMS.txt`.
+   `Image` by flipping the embedded `RMX3834_SELINUX_MODE` tag; for
+   KernelSU-Next-only builds instead builds a single
+   `boot-kernelsu-next.img`; writes `SHA256SUMS.txt` / `MD5SUMS.txt`.
 10. Uploads artifact and (optionally) creates release
     `<kernel_tag>-<root_flavor>-SUSFS`.
 
@@ -107,15 +113,51 @@ After the build: run `scripts/compare_config.sh /path/to/kernel.config` to diff
 against `config/stock_defconfig`, record results in `docs/ISSUES.md`, then test
 per `docs/TESTING.md` (V1).
 
+## KernelSU-Next-only path
+
+Select `root_flavor=KernelSU-Next` with `enable_susfs=false`. Leave
+`ksu_branch` empty to install the latest tagged KernelSU-Next release, or pass
+a tag/commit to pin it.
+
+What is **skipped** for KernelSU-Next-only:
+
+- SukiSU-specific python patches (`rules.c`, `selinux_hide.c`,
+  `mount_hide.c`);
+- the entire SUSFS step (kernel patch/files, config options, cmdline/bootconfig
+  spoof, dual SELinux Enforcing/Permissive tag) and userspace SUSFS
+  module/tools;
+- stock-config spoof (`/proc/config.gz` shows the real built config) and
+  kheaders sanitization.
+
+What is **kept**:
+
+- `CONFIG_KSU=y` (and no `CONFIG_KSU_SUSFS*`);
+- stock release suffix/banner/timestamp spoof for stock vendor module
+  compatibility;
+- SELinux config tweaks and the Unisoc suspend config block;
+- `LTO=thin`.
+
+CI verification fails if the built `.config` lacks `CONFIG_KSU=y`, enables
+`CONFIG_KSU_SUSFS=y`, or the `Image` contains `susfs` strings.
+
+Output artifacts: `boot-kernelsu-next.img` (header v4, kernel only),
+matching `KernelSU_Next_*-release.apk`, `kernel.config`, `SHA256SUMS.txt`,
+`MD5SUMS.txt`. Artifact/release slug:
+`Realme-Note-50-GKI2.0-<tag>-KernelSU-Next`.
+
+Then test per `docs/TESTING.md` (V3, or V1 + KernelSU-Next-only if config
+deltas are not aligned yet).
+
 ## Known pitfalls / drift
 
 - **Swallowed failures**: several patch calls end in `|| echo` / `|| true`;
   inspect CI logs for rejects even when the job is green.
 - **`LTO=thin` vs stock `CONFIG_LTO_CLANG_FULL=y`** — candidate delta for
   `ISS-001`.
-- **Non-vanilla release metadata** still describes SUSFS artifacts even when
-  `enable_susfs=false` (slug/name adapt, body text does not).
-- **Manager APK fetch** only has logic for SukiSU-Ultra.
+- **Non-vanilla release metadata** for flavors other than KernelSU-Next-only
+  still describes SUSFS artifacts even when `enable_susfs=false` (slug/name
+  adapt, body text does not).
+- **Manager APK fetch** covers SukiSU-Ultra and KernelSU-Next only.
 - **`config/stock_defconfig`** is a full `.config` extracted from the stock
   kernel image (byte-identical to the embedded one). It is not a minimal
   defconfig; using it directly as an ACK build input needs validation.
