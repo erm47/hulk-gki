@@ -63,10 +63,10 @@ Layers (in order; do not skip):
 | V0 | Stock kernel prebuilt (reference) |
 | V1 | Vanilla ACK kernel (`root_flavor=Vanilla`, no KSU, no SUSFS) → `boot-vanilla.img` |
 | V2 | V1 with config deltas aligned to stock (e.g. LTO) |
-| V3 | V2 + KernelSU-Next only (no SUSFS) |
-| V3-LKM | V3 + SUSFS guard LKM (async-init fix; no in-kernel SUSFS patches) |
-| V4 | V3 + SUSFS kernel patches (no module/rules) |
-| V5 | V4 + SUSFS module rules, added one feature at a time |
+| V3 | V2 + KernelSU-Next only (no in-kernel SUSFS) — current release kernel |
+| V3-LKM | V3 + external SUSFS guard LKM (fixed async-init LKM + post-fs-data loader) — current release SUSFS path |
+| V4 | Legacy: V3 + in-kernel SUSFS kernel patches (buggy; not the current path) |
+| V5 | Legacy: V4 + SUSFS module/rules; current path uses LKM + rules (not yet tested) |
 
 Checks per variant:
 

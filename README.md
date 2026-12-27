@@ -1,25 +1,27 @@
-
-TEMPORARILY UNMAINTAINED 
-
-> Local working notes, issue tracker and test protocol: see [AGENTS.md](AGENTS.md) and [docs/](docs/).
-
-# Realme Note 50 (`RMX3834`) GKI 2.0 Kernel — SukiSU-Ultra & SUSFS
+# Realme Note 50 (`RMX3834`) GKI 2.0 Kernel — KernelSU-Next + SUSFS LKM
 
 Custom **Android GKI 2.0 (`5.15`)** kernel for the **Realme Note 50** (`RMX3834` / Unisoc T612), built automatically with GitHub Actions.
 
-Includes **SukiSU-Ultra (Spoofed Build)** for root access and **SUSFS** for hiding root, mounts, and bootloader unlock status.
+The current build is **KernelSU-Next-only**. **In-kernel SUSFS support has been stripped out because it was buggy**; SUSFS is instead provided by the external **SUSFS guard LKM** (`GKI-LKM`), preloaded at boot by a `post-fs-data.d` loader script. Using the external SUSFS guard LKM is the workaround/fix for the broken in-kernel SUSFS implementation.
+
+> Local working notes, issue tracker, test protocol and evidence: see [AGENTS.md](AGENTS.md) and [docs/](docs/).
 
 ---
 
-## 📦 What's in Every Release
+## 📦 Current Release — KernelSU-Next + SUSFS LKM
 
-Each release on the **Releases** page ships with:
+Release tag: **`android13-5.15.178_r00-KernelSU-Next`**
 
-1. **`boot-enforcing.img`** — Kernel in **SELinux Enforcing** mode *(Recommended for stock ROM & most GSIs)*.
-2. **`boot-permissive.img`** — Kernel in **SELinux Permissive** mode *(Use if your custom GSI has broken SELinux policies; still reports `Enforcing` to regular user apps)*.
-3. **`SukiSU_*_spoofed.apk`** — Root Manager app *(uses a randomized package name so other apps cannot scan for it)*.
-4. **`susfs4ksu-module.zip`** — SUSFS companion module *(flash inside the SukiSU Manager app)*.
-5. **`ksu_susfs_tools.zip`** — Standalone `ksu_susfs` command-line tools.
+| File | Description |
+|------|-------------|
+| **`boot-kernelsu-next.img`** | KernelSU-Next kernel image (header v4, kernel only — matches stock `boot_a` shape), SELinux Enforcing. Stock vermagic/banner, `CONFIG_KSU=y`, no `CONFIG_KSU_SUSFS*` and no in-kernel SUSFS. |
+| **`KernelSU_Next_v3.4.2_33355-release.apk`** | Matching standard (non-spoofed) KernelSU-Next Manager APK. |
+| **`susfs_guard_lkm-fix218.ko`** | External SUSFS guard LKM (`v2.3.0`, `GKI-LKM`) providing SUSFS at runtime. Built from [`inforcqb/susfs4ksu-for-lkm`](https://github.com/inforcqb/susfs4ksu-for-lkm) `fix/218-async-init` (Actions run `46255693139`, artifact `15307928017`). SHA256: `9df65a5d47ed42be231dc58e183eb8c4f9c4c41572c225c66426ed5a149db951`. |
+| **`10-load-susfs-guard-lkm.sh`** | Boot loader script for `/data/adb/post-fs-data.d/`. Preloads the LKM at boot, logs to `/data/adb/susfs_guard_lkm-load.log`, and keeps a one-shot safety marker so a failed load cannot boot-loop. |
+| **`kernel.config`** | Built kernel `.config`. |
+| **`SHA256SUMS.txt`** / **`MD5SUMS.txt`** | Checksums for the release payload files. |
+
+The LKM and loader script are also documented in [susfs-lkm/README.md](susfs-lkm/README.md).
 
 ---
 
@@ -27,53 +29,66 @@ Each release on the **Releases** page ships with:
 
 > [!IMPORTANT]
 > - Always use **`adb reboot fastboot`** to enter **`fastbootd`**. Do **NOT** use `adb reboot bootloader`.
+> - This bootloader has **no `fastboot boot`**.
 > - The Realme Note 50 unlock exploit already handles AVB. You do **not** need to flash `vbmeta` or disable verity.
 
-1. Reboot your phone into **fastbootd**:
+1. Reboot into **fastbootd**:
    ```bash
    adb reboot fastboot
    ```
-2. Flash **either** the Enforcing **or** Permissive boot image:
+2. Flash the boot image:
    ```bash
-   # Recommended (SELinux Enforcing):
-   fastboot flash boot boot-enforcing.img
-
-   # Or if your GSI needs SELinux Permissive:
-   fastboot flash boot boot-permissive.img
+   fastboot flash boot boot-kernelsu-next.img
    ```
 3. Reboot back to Android:
    ```bash
    fastboot reboot
    ```
 
+Recovery: reflash the stock `boot_a` from your Realme Note 50 backup.
+
 ---
 
 ## 🔧 Setup After Flashing
 
-1. Install **`SukiSU_*_spoofed.apk`** from the release.
-2. Open the SukiSU app -> **Modules** -> **Install from file** -> select **`susfs4ksu-module.zip`**.
-3. Reboot your phone.
+1. Install **`KernelSU_Next_v3.4.2_33355-release.apk`** and open it once so KernelSU-Next sets up root and `/data/adb`.
+2. Push the SUSFS guard LKM and loader script to the phone, then install them with root:
+   ```bash
+   adb push susfs_guard_lkm-fix218.ko /data/local/tmp/
+   adb push 10-load-susfs-guard-lkm.sh /data/local/tmp/
+   adb shell su -c 'mkdir -p /data/adb/post-fs-data.d && cp /data/local/tmp/susfs_guard_lkm-fix218.ko /data/adb/ && cp /data/local/tmp/10-load-susfs-guard-lkm.sh /data/adb/post-fs-data.d/ && chmod 600 /data/adb/susfs_guard_lkm-fix218.ko && chmod 755 /data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh && rm -f /data/local/tmp/susfs_guard_lkm-fix218.ko /data/local/tmp/10-load-susfs-guard-lkm.sh'
+   ```
+3. Reboot the phone. At `post-fs-data`, the loader preloads the LKM before KernelSU's built-in SUSFS autoload.
+4. Verify:
+   ```bash
+   adb shell su -c '/data/adb/ksud susfs support; /data/adb/ksud susfs version; /data/adb/ksud susfs variant; cat /data/adb/susfs_guard_lkm-load.log'
+   ```
+   Expected: `Supported`, `v2.3.0`, `GKI-LKM`, and a log entry showing the LKM loaded.
+
+Notes:
+- Keep `ksud susfs autoload` disabled (`/data/adb/ksud susfs autoload status` → `disabled`). The loader script is the single place that loads the fixed LKM.
+- Once the guard LKM is loaded, `ksud susfs load` detects the existing `v2.3.0` supercall and skips the older LKM embedded in KernelSU-Next v3.4.2.
+- The SUSFS rules / userspace module layer is **not** configured by this loader and has not been packaged/tested yet.
 
 ---
 
 ## ✨ Key Features
 
-- **Root & Mount Hiding (SUSFS)**: Filters root mounts from `/proc/self/mountinfo` without breaking `/proc` file access, hides KernelSU/SUSFS symbols from `/proc/kallsyms`, and spoofs `/proc/cmdline` & `/proc/bootconfig` to report `locked` / `green`.
-- **Stock Config Spoofing**: `/proc/config.gz` reports the untouched stock Realme Note 50 config (`config/stock_defconfig`).
-- **Clean Kernel Banner**: Matches the stock Realme Note 50 kernel version suffix (`-android13-8-g0ff3dab2ed1b-ab36`) and removes `-dirty` flags so all stock vendor modules (`vendor_boot`) load cleanly.
-- **Doze & Deep Sleep Fix**: Includes Unisoc T612 (`CONFIG_ARCH_SPRD`) PSCI CPU idle domain configs so the phone does not reboot when entering deep sleep / Doze mode.
+- **KernelSU-Next root** — `CONFIG_KSU=y`, standard KernelSU-Next v3.4.2 Manager, SELinux Enforcing.
+- **SUSFS via external guard LKM** — runtime SUSFS core (`SUS_PATH`, `SUS_MOUNT`, `SUS_KSTAT`, `SPOOF_UNAME`, `ENABLE_LOG`, `HIDE_KSU_SUSFS_SYMBOLS`, `SPOOF_CMDLINE_OR_BOOTCONFIG`, `OPEN_REDIRECT`, `SUS_MAP`). No in-kernel SUSFS patches, config options, strings, or module/rules.
+- **Stock-compatible kernel identity** — stock suffix `-android13-8-g0ff3dab2ed1b-ab36`, stock banner timestamp/compiler string, so stock vendor modules from `vendor_boot` load cleanly.
+- **Unisoc T612 suspend/idle config** — keeps the stock Unisoc platform and suspend/CPU-idle options.
+- **Boot-persistent LKM loader** — preloads the fixed LKM at `post-fs-data` with a bootloop safety marker and log.
 
 ---
 
-## ⚠️ Known Issues
+## ⚠️ Known Issues / Limitations
 
-1. **Momo 4.4.1 Crashes on Android 15 / 16 GSIs**:
-   - **Fixed**: Momo's *"The environment is broken: Damaging behavior is detected"* error (caused by SukiSU's default `mount_hide` returning `-ENOENT` on `/proc/self/mountinfo`) is **fixed** in this kernel by letting SUSFS filter `mountinfo` cleanly.
-   - **Android 15/16 Momo Bug**: On Android 15 and Android 16 ROMs, Momo 4.4.1 (released in 2022) crashes right after starting because Google renamed `solist` to `solist_head` inside `/apex/com.android.runtime/bin/linker64`, causing a null-pointer crash inside Momo's own `libmahoshojo.so`.
-2. **Custom GSI Fix Modules (`realme_note_50_gsi_fixes`)**:
-   - If you use a GSI fix module that mounts an overlay on `/system/product/overlay` or creates world-readable folders in `/dev` (such as `/dev/imsfix`), apps that use `AppZygote` can fail to start when **"Umount modules"** is turned on for them, because Zygote tries to reopen the unmounted overlay APK.
-3. **Spoofing an Android 15 Fingerprint on an Android 16 GSI**:
-   - If you run an Android 16 GSI (`ro.build.version.sdk=36`) with a Play Integrity Fix module that spoofs Realme Note 50's stock Android 15 fingerprint (`ro.build.version.release=15`), strict root detectors will flag the mismatch between Android 15 and SDK 36.
+1. **In-kernel SUSFS is removed** — the kernel-side SUSFS implementation was buggy; use this KernelSU-Next build together with the external SUSFS guard LKM instead of the legacy SukiSU-Ultra + in-kernel SUSFS images.
+2. **SUSFS rules layer not tested** — the guard LKM exposes SUSFS support, but no rules/module zip is loaded by default.
+3. **Detector coverage is incomplete (ISS-004)** — banking apps and adb-based AI app checks could still detect root; measure and fix verified gaps only.
+4. **`/proc/config.gz` and kheaders are not spoofed** in the KernelSU-Next-only build (unlike the legacy SukiSU-Ultra + SUSFS builds).
+5. **Legacy releases** — older `SukiSU-Ultra-SUSFS` and `KernelSU-SUSFS` releases remain on the Releases page for reference. They use the legacy in-kernel SUSFS integration and SukiSU-Ultra (deprecated).
 
 ---
 
@@ -81,13 +96,19 @@ Each release on the **Releases** page ships with:
 
 1. Open the **Actions** tab on GitHub.
 2. Select **Build Realme Note 50 GKI 2.0 (SUSFS + Enforcing & Permissive)**.
-3. Click **Run workflow** -> **Run workflow**.
+3. Click **Run workflow** with:
+   - `root_flavor`: **`KernelSU-Next`**
+   - `enable_susfs`: **`false`** (KernelSU-Next-only; no in-kernel SUSFS)
+   - leave `kernel_tag` at `android13-5.15.178_r00`
+4. Click **Run workflow**.
+
+The workflow still supports `SukiSU-Ultra`, `KernelSU`, `KernelSU-Next`, and `Vanilla`; see [docs/BUILD.md](docs/BUILD.md) for inputs and per-flavor behavior.
 
 ---
 
 ## 📜 Credits
 
 - [Google Android Common Kernel (ACK)](https://android.googlesource.com/kernel/common)
-- [SukiSU-Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra)
-- [SUSFS (`susfs4ksu`)](https://gitlab.com/simonpunk/susfs4ksu)
-temporarily unmaintained 
+- [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)
+- [SUSFS guard LKM (`inforcqb/susfs4ksu-for-lkm`)](https://github.com/inforcqb/susfs4ksu-for-lkm)
+- [SUSFS (`simonpunk/susfs4ksu`)](https://gitlab.com/simonpunk/susfs4ksu)

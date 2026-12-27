@@ -1,53 +1,55 @@
-# Migration to KernelSU-Next — deferred
+# Migration to KernelSU-Next
 
-Status: **deferred** (user wants stability/debug work first; do not start the
-migration until asked).
+Status: **KernelSU-Next-only kernel is now the current release path**
+(`android13-5.15.178_r00-KernelSU-Next`, build run `52038639497`). In-kernel
+SUSFS support was stripped out because it was buggy; SUSFS is supplied by the
+external fixed **SUSFS guard LKM** (`V3-LKM`, workaround/fix). Remaining work:
+test the SUSFS rules/module layer and root-detection gaps.
 
-## Why
+## Done
 
-SukiSU-Ultra is deprecated / slow to receive updates. KernelSU-Next is the
-target root provider, keeping SUSFS for hiding.
+- **KernelSU-Next-only workflow path**: `root_flavor=KernelSU-Next` with
+  `enable_susfs=false` (also `IS_KSU_NEXT_ONLY=1`). Installs KernelSU-Next
+  (`next`/latest tag), skips SukiSU-only patches, all in-kernel SUSFS steps
+  (including cmdline/bootconfig spoof and dual SELinux tag), stock-config spoof,
+  and kheaders sanitization. CI verifies `CONFIG_KSU=y`, no `CONFIG_*SUSFS*`,
+  and no `susfs` strings in `Image`.
+- **Packaging**: `boot-kernelsu-next.img` (header v4, kernel only), matching
+  standard (non-spoofed) KernelSU-Next Manager APK auto-downloaded from
+  `KernelSU-Next/KernelSU-Next`, `kernel.config`, `SHA256SUMS.txt`,
+  `MD5SUMS.txt`.
+- **Release metadata**: dedicated release name/tag/body for KernelSU-Next-only,
+  updated to state in-kernel SUSFS was stripped out because it was buggy and
+  SUSFS is provided by the external SUSFS guard LKM (workaround/fix).
+- **External SUSFS guard LKM**: fixed async-init LKM from
+  `inforcqb/susfs4ksu-for-lkm` `fix/218-async-init` verified on device; boot
+  loader (`/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh`) verified across
+  reboot on 2026-12-27 (`Supported`, `v2.3.0`, `GKI-LKM`). LKM binary and loader
+  are attached to the current release and documented in `README.md` /
+  `susfs-lkm/`.
+- **Legacy fallback preserved**: SukiSU-Ultra + in-kernel SUSFS builds and other
+  workflow paths remain functional; current work avoids regressing them.
 
-## What the workflow already has
+## Legacy / not current
 
-- `root_flavor=KernelSU-Next` installs KernelSU-Next via
-  `https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh`
-  with branch argument `next` (or `ksu_branch`).
-- For any flavor other than `SukiSU-Ultra`, the SUSFS step applies
-  `susfs4ksu`'s `kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch` inside
-  the provider directory (`KernelSU-Next/` when present).
-- SUSFS kernel patch/files and config options are shared.
+- In-kernel SUSFS patch integration for KernelSU-Next still exists in the
+  workflow under `enable_susfs=true`, but is **not the current path** (buggy on
+  this device; removed from the current release kernel).
+- SukiSU-specific python patches, `magisk`/`su` SELinux domain injection, dual
+  Enforcing/Permissive images, stock-config spoof and kheaders sanitization
+  remain for legacy flavors only; the KernelSU-Next-only path skips them.
 
-## Gaps / things to handle at migration
+## Remaining gaps
 
-1. **SukiSU-only patch steps**: the python block patches `mount_hide.c`,
-   `selinux_hide.c`, `selinux/rules.c`; these files/hooks differ or may not
-   exist in KernelSU-Next. Make each patch conditional and validate the built
-   tree (no silent skips).
-2. **Manager APK**: the "Fetch Matching Root Manager APK" step only downloads
-   the SukiSU-Ultra spoofed APK. Add KernelSU-Next Manager APK download
-   (e.g. its GitHub releases) — spoofed/randomized package name is a separate
-   decision.
-3. **Release title/body** hardcode SukiSU; parameterize for the flavor.
-4. **Module compatibility**: confirm `susfs4ksu-module.zip` paths/scripts work
-   with KernelSU-Next (e.g. `/data/adb/ksu/bin/ksu_susfs`), and that the
-   SUSFS userspace tools match the SUSFS version.
-5. **SUSFS patch compatibility**: verify the `susfs4ksu` branch
-   (`gki-android13-5.15`) and `10_enable_susfs_for_ksu.patch` apply cleanly to
-   KernelSU-Next's `next` branch; pin both commits for reproducibility.
-6. **Config options**: check `CONFIG_KSU` naming/options required by
-   KernelSU-Next (same Kconfig symbol expected — verify in setup.sh/Kconfig).
-7. **README/release docs** update.
-
-## Verification when the migration happens
-
-Run the full `docs/TESTING.md` matrix on the KernelSU-Next build:
-
-- vanilla baseline already exists → compare behavior
-- KernelSU-Next only (no SUSFS) → boot, doze, launcher, detectors baseline
-- + SUSFS kernel patches → same
-- + SUSFS module → same
-- Release packaging: APK + module + both enforcing/permissive images.
-
-Keep a working SukiSU-Ultra release as fallback until KernelSU-Next passes all
-checks.
+1. SUSFS rules/userspace module layer on top of the LKM: no module zip packaged
+   or tested yet; test one feature at a time.
+2. Long doze/deep-sleep stability with the fixed LKM still needs a recorded test
+   (kernel-only baseline and LKM reboot persistence are verified).
+3. Root detection (ISS-004) still open: fill detector checklist, measure baseline
+   on current build, fix only verified gaps.
+4. Optional CI improvement: attach the fixed LKM + loader (or fetch/build them
+   in CI) so future workflow releases include the assets automatically. Currently
+   they are attached manually to the release and stored in `susfs-lkm/`.
+5. `/proc/config.gz` and kheaders are intentionally unspoofed in the
+   KernelSU-Next-only path; decide later whether to add spoofing if detectors
+   care.

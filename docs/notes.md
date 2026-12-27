@@ -1,5 +1,32 @@
 # Notes — Realme Note 50 GKI / SUSFS LKM
 
+## 2026-12-27 — Current release: KernelSU-Next + external SUSFS LKM
+
+- **Release tag**: `android13-5.15.178_r00-KernelSU-Next` (kernel from Actions
+  run `52038639497`, commit `be7ab80`).
+- **Approach**: KernelSU-Next-only kernel (`CONFIG_KSU=y`, no in-kernel SUSFS
+  patches/config/strings). In-kernel SUSFS support was stripped out because it
+  was buggy; SUSFS is provided at runtime by the external **SUSFS guard LKM**
+  (`GKI-LKM`, `v2.3.0`) as the workaround/fix.
+- **Release assets**:
+  - `boot-kernelsu-next.img` — 42,147,840 B, SHA256
+    `00cbe946b25d5e8e6994fda49f45530736759c8e5f0bbbaacfcd021be4672eb6`
+  - `KernelSU_Next_v3.4.2_33355-release.apk` — SHA256
+    `774a5511f7034a4930e881114e202319cbdc34c5aaaa5c7c6b6d2902364e4c58`
+  - `susfs_guard_lkm-fix218.ko` — 9,519,912 B, SHA256
+    `9df65a5d47ed42be231dc58e183eb8c4f9c4c41572c225c66426ed5a149db951`
+  - `10-load-susfs-guard-lkm.sh` — SHA256
+    `09e4e9948f02ac95b9ac4bd2d1e629aa1dd31da4c8ac6c058bb353e9d30499ab`
+  - `kernel.config` — SHA256
+    `cf9891f30151115f185dbb30498e3dda6084a8959f7e5c50db10491f653393c5`
+  - `SHA256SUMS.txt` / `MD5SUMS.txt` covering all payload files
+- **Repo files**: `README.md` (flash + LKM setup), `susfs-lkm/README.md` and
+  `susfs-lkm/10-load-susfs-guard-lkm.sh` (loader script copy).
+- **Device status (2026-12-27)**: boot loader verified across reboot at
+  05:25:57 EET (`Supported`, `v2.3.0`, `GKI-LKM`); `ksud susfs autoload`
+  remains `disabled`; safety marker absent. SUSFS rules/module layer and long
+  doze test with the LKM are still untested.
+
 ## 2026-12-27 — KernelSU-Next v3.4.2 SUSFS LKM vs issue #218 "fixed"
 
 ### Short version

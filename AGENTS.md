@@ -17,9 +17,12 @@ recollections and experiments belong in `docs/ISSUES.md`.
   `5.15.178-android13-8-g0ff3dab2ed1b-ab36 SMP preempt mod_unload modversions aarch64`.
 - Build: GitHub Actions (`.github/workflows/build-kernel.yml`). This host cannot
   build the kernel (no toolchain, `/` has ~1.6 GB free).
-- Goal: reliable custom kernel with root hiding. **KernelSU-Next + SUSFS** is
-  the intended stack (SukiSU-Ultra is deprecated); migration is deferred until
-  the open regressions are understood (see `docs/MIGRATION_KERNELSU_NEXT.md`).
+- Goal: reliable custom kernel with root hiding. Current stack: **KernelSU-Next-only
+  kernel + external SUSFS guard LKM** (fixed async-init LKM preloaded at
+  `post-fs-data`). In-kernel SUSFS support was stripped from the kernel because
+  it was buggy; the external LKM is the workaround/fix. SukiSU-Ultra + in-kernel
+  SUSFS is legacy/deprecated. See `README.md`, `docs/notes.md`, and
+  `docs/MIGRATION_KERNELSU_NEXT.md`.
 - Sibling work: OrangeFox recovery device tree at
   `/home/erm/android/realme_note50/device/realme/RMX3834` — read its
   `AGENTS.md` for shared device constraints.
@@ -40,10 +43,11 @@ recollections and experiments belong in `docs/ISSUES.md`.
   stock `boot_a` via fastbootd. See `docs/TESTING.md`.
 - Preserve unrelated user files; do not create git repos elsewhere.
 - **One variable at a time.** Each device experiment changes one layer only
-  (vanilla → root provider → SUSFS kernel → SUSFS module) and its result is
-  recorded in `docs/ISSUES.md`.
-- Claims in `README.md` / `BUGFIX_LOG.md` are historical, **not verified on
-  device** unless recorded in `docs/ISSUES.md`.
+  (vanilla → KernelSU-Next-only kernel → external SUSFS guard LKM → SUSFS
+  rules/module) and its result is recorded in `docs/ISSUES.md`.
+- `BUGFIX_LOG.md` is a historical legacy-pipeline log, not evidence about the
+  current release. Treat claims as verified only when recorded in
+  `docs/ISSUES.md` / `docs/notes.md`.
 
 ## Device quirks (details: `docs/DEVICE_NOTES.md`)
 
@@ -69,19 +73,22 @@ recollections and experiments belong in `docs/ISSUES.md`.
 | ISS-002 | SUSFS on stock ROM → launcher crash-loop | open, needs repro |
 | ISS-003 | Gemini app missing some buttons (also with broken microG build) | open, may not be kernel |
 | ISS-004 | Root still detectable: banking apps; AI apps via adb (no root) access | open |
-| ISS-005 | SUSFS guard LKM load triggers Unisoc 2 s watchdog panic (old synchronous v3.4.2 embedded LKM) | fixed at LKM layer (fixed async-init LKM loaded & verified; boot loader reboot test pending) |
+| ISS-005 | SUSFS guard LKM load triggers Unisoc 2 s watchdog panic (old synchronous v3.4.2 embedded LKM) | fixed at LKM layer (fixed async-init LKM + boot loader verified across reboot 2026-12-27) |
 
 ## Debugging strategy (agreed order)
 
 1. Vanilla ACK kernel matching stock tag/config/banner — no KernelSU, no SUSFS.
    Compare `.config` against `config/stock_defconfig`.
 2. Test vanilla on device (boot, doze, launcher, Gemini buttons).
-3. Add **KernelSU-Next only** (`root_flavor=KernelSU-Next`, `enable_susfs=false`)
-   → test.
-4. Add **SUSFS kernel patches only** → test.
-5. Add SUSFS module/rules one feature at a time → test after each.
+3. **KernelSU-Next only** (`root_flavor=KernelSU-Next`, `enable_susfs=false`)
+   = current release kernel (no in-kernel SUSFS) → test.
+4. Add the **external SUSFS guard LKM** (`V3-LKM`: fixed async-init LKM +
+   `post-fs-data.d` loader) = current SUSFS path → test.
+5. Add SUSFS rules/module one feature at a time on top of the LKM → test after
+   each (untested so far).
 6. Root detection: measure real detectors first, fix verified gaps only.
-7. (deferred) make KernelSU-Next the default release flavor.
+7. (legacy, do not put back on current path) in-kernel SUSFS kernel patches
+   were buggy; workflow support remains only so existing flavors do not regress.
 
 ## Workflow facts and pitfalls
 
@@ -95,13 +102,17 @@ recollections and experiments belong in `docs/ISSUES.md`.
   release suffix, SELinux config, and the Unisoc platform/suspend config
   block (all `=y` in stock config). Output: `boot-vanilla.img` (header v4,
   kernel only) + `kernel.config`. `enable_susfs` is ignored for Vanilla.
-- **KernelSU-Next-only path**: `root_flavor=KernelSU-Next` with
-  `enable_susfs=false` (also `IS_KSU_NEXT_ONLY=1`). Installs KernelSU-Next
+- **KernelSU-Next-only path** (current release): `root_flavor=KernelSU-Next`
+  with `enable_susfs=false` (also `IS_KSU_NEXT_ONLY=1`). Installs KernelSU-Next
   (empty `ksu_branch` → latest tag), skips the SukiSU python patches, all
-  SUSFS steps, stock-config spoof, kheaders sanitization, and dual-SELinux
-  tag. Output: `boot-kernelsu-next.img` (header v4, kernel only), standard
-  KernelSU-Next Manager APK, `kernel.config`. CI verifies `CONFIG_KSU=y`,
-  no `CONFIG_KSU_SUSFS`, and no `susfs` strings in `Image`.
+  in-kernel SUSFS steps, stock-config spoof, kheaders sanitization, and
+  dual-SELinux tag. Output: `boot-kernelsu-next.img` (header v4, kernel only),
+  standard KernelSU-Next Manager APK, `kernel.config`. CI verifies `CONFIG_KSU=y`,
+  no `CONFIG_KSU_SUSFS`, and no `susfs` strings in `Image`. Current release
+  (`android13-5.15.178_r00-KernelSU-Next`) also attaches the fixed external
+  `susfs_guard_lkm-fix218.ko`, `10-load-susfs-guard-lkm.sh`, and checksums
+  covering them; setup is in `README.md` and `susfs-lkm/README.md`. In-kernel
+  SUSFS was buggy; external LKM is the workaround/fix.
 - For non-vanilla flavors: `CONFIG_KSU=y` is always appended; SUSFS configs
   are appended only when `enable_susfs=true`.
 - **Workflow ↔ BUGFIX_LOG drift**: `BUGFIX_LOG.md` says the unconditional
@@ -121,6 +132,8 @@ recollections and experiments belong in `docs/ISSUES.md`.
 
 ## Local layout
 
+- `README.md` — current release (KernelSU-Next + SUSFS LKM), flash/setup steps.
+- `susfs-lkm/` — external SUSFS guard LKM loader script + install notes.
 - `docs/DEVICE_NOTES.md` — hardware, stock baseline facts, log sources.
 - `docs/ISSUES.md` — issue tracker + experiment log.
 - `docs/notes.md` — operational notes (SUSFS guard LKM fix vs KernelSU-Next embedded LKM).

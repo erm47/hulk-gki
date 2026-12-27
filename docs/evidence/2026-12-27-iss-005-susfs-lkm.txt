@@ -77,4 +77,17 @@ KernelSU built-in susfs autoload; marker /data/adb/susfs_guard_lkm.loading guard
 against a failed/panicking load on the next boot; log /data/adb/susfs_guard_lkm-load.log)
 ksud susfs autoload status: disabled
 Script syntax checked (busybox sh -n rc=0) and manual dry run logs
-"SUSFS already supported; nothing to do". Actual boot-time load pending reboot.
+"SUSFS already supported; nothing to do".
+
+== 4. Boot persistence verified across reboot (2026-12-27 05:25:57 EET) ==
+
+/data/adb/susfs_guard_lkm-load.log:
+=== Sun Dec 27 05:25:57 EET 2026 post-fs-data: SUSFS guard LKM loader ===
+loading /data/adb/susfs_guard_lkm-fix218.ko (9519912 bytes, sha256 9df65a5d...)
+Loaded kernel module: /data/adb/susfs_guard_lkm-fix218.ko
+loaded: version=v2.3.0 variant=GKI-LKM
+
+ksud susfs support -> Supported
+marker /data/adb/susfs_guard_lkm.loading absent
+ksud susfs autoload status -> disabled
+uptime confirmed reboot; device remained up without panic (checked at ~584 s uptime).

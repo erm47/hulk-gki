@@ -122,6 +122,9 @@ jobs:
             if [ "$SUSFS" = "true" ]; then
               SLUG="${FLAVOR}-SUSFS"
               SLUG_LABEL="${FLAVOR} + SUSFS"
+            elif [ "$FLAVOR" = "KernelSU-Next" ]; then
+              SLUG="${FLAVOR}"
+              SLUG_LABEL="KernelSU-Next + SUSFS LKM"
             else
               SLUG="${FLAVOR}"
               SLUG_LABEL="${FLAVOR}"
@@ -131,13 +134,15 @@ jobs:
             echo "RELEASE_NAME=Realme Note 50 GKI 2.0 (${TAG}) — ${SLUG_LABEL}" >> "$GITHUB_ENV"
             if [ "$FLAVOR" = "KernelSU-Next" ] && [ "$SUSFS" != "true" ]; then
               cat > "$GITHUB_WORKSPACE/release-body.md" <<'EOF'
-          ### Realme Note 50 (`RMX3834` / Unisoc T612) GKI 2.0 Kernel — KernelSU-Next-only (experimental)
+          ### Realme Note 50 (`RMX3834` / Unisoc T612) GKI 2.0 Kernel — KernelSU-Next + SUSFS LKM
 
-          Experimental **KernelSU-Next-only** build: KernelSU-Next kernel integration with
-          **no SUSFS kernel patches, no SUSFS module, and no SUSFS rules**.
+          **KernelSU-Next-only** build: KernelSU-Next is built in, while **in-kernel SUSFS
+          support has been stripped out** because the SUSFS kernel implementation was buggy.
+          SUSFS is instead provided by the external **SUSFS guard LKM** (`GKI-LKM`) loaded at
+          boot — the workaround/fix for the broken in-kernel SUSFS support.
 
           #### Included
-          - **`boot-kernelsu-next.img`** — KernelSU-Next kernel, header v4, kernel only (matches stock `boot_a` shape)
+          - **`boot-kernelsu-next.img`** — KernelSU-Next kernel, header v4, kernel only (matches stock `boot_a` shape), no in-kernel SUSFS
           - **KernelSU-Next Manager APK** — matching standard (non-spoofed) manager from `KernelSU-Next/KernelSU-Next` latest release
           - **`kernel.config`** — the built `.config`
           - **`SHA256SUMS.txt`** / **`MD5SUMS.txt`** — checksums
@@ -152,8 +157,10 @@ jobs:
           fastboot reboot
           ```
 
-          Install the matching **KernelSU-Next** Manager APK, then open it and reboot.
-          Recovery: reflash the stock `boot_a` from the Realme Note 50 backup.
+          Install the matching **KernelSU-Next** Manager APK. For SUSFS, install the external
+          SUSFS guard LKM and `post-fs-data.d` loader script as documented in `README.md` and
+          `susfs-lkm/README.md`, then reboot. Recovery: reflash the stock `boot_a` from the
+          Realme Note 50 backup.
           EOF
             else
               cat > "$GITHUB_WORKSPACE/release-body.md" <<'EOF'

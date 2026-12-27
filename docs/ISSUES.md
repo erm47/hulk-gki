@@ -89,7 +89,8 @@ Rules:
     the APK v2 signing certificate SHA256 matches KernelSU-Next's expected
     Manager signature hash
     `79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c69821bf7`.
-  - No SUSFS tool/module zip is packaged in this artifact. Not flashed yet.
+  - No SUSFS tool/module zip is packaged in this artifact. The kernel was later
+    used on device with the external SUSFS guard LKM (see ISS-005).
 
 ---
 
@@ -164,8 +165,8 @@ Rules:
 
 ## ISS-005 — SUSFS guard LKM load → panic / reboot on Unisoc watchdog
 
-- **Status**: fixed at the LKM layer on device (runtime verified); reboot test of
-  the boot loader is pending.
+- **Status**: fixed at the LKM layer on device; boot persistence verified across
+  reboot (2026-12-27 05:25:57 EET).
 - **Environment**: KernelSU-Next-only ACK build (`52038639497`), KernelSU-Next
   `v3.4.2`/`ksud 3.4.2`, Realme Note 50 (RMX3834, Unisoc T612), stock release
   `5.15.178-android13-8-g0ff3dab2ed1b-ab36`.
@@ -223,7 +224,7 @@ Rules:
   - KernelSU-Next v3.4.2 Manager compatibility (source inspection): it only
     calls `ksud susfs support/version/variant` and compares `Supported`; no
     SUSFS version/feature parsing.
-- **Boot persistence (installed, reboot test pending)**:
+- **Boot persistence (verified across reboot)**:
   - Fixed module installed at `/data/adb/susfs_guard_lkm-fix218.ko` (same
     SHA256); loader script
     `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` runs before
@@ -236,8 +237,16 @@ Rules:
     action is used after the loader has run, `ksud` detects the existing
     `v2.3.0` supercall and skips the embedded old LKM.
   - Script passes `busybox sh -n`; manual dry-run logged
-    `SUSFS already supported; nothing to do`. Actual boot-time load still needs
-    a device reboot to verify.
+    `SUSFS already supported; nothing to do`.
+  - **Reboot verification (2026-12-27 05:25:57 EET)**: after reboot the loader
+    ran at post-fs-data and loaded `/data/adb/susfs_guard_lkm-fix218.ko`
+    (`Loaded kernel module`, `loaded: version=v2.3.0 variant=GKI-LKM`).
+    `ksud susfs support` returned `Supported`; safety marker was absent;
+    `ksud susfs autoload status` remained `disabled`. Uptime confirmed the
+    reboot and the device stayed up without panic (checked again at ~584 s
+    uptime).
+  - Loader script copy kept in repo at `susfs-lkm/10-load-susfs-guard-lkm.sh`
+    (SHA256 `09e4e9948f02ac95b9ac4bd2d1e629aa1dd31da4c8ac6c058bb353e9d30499ab`).
 - **Not yet tested**: SUSFS rules/module layer (no rules loaded); long doze
   stability with the fixed LKM.
 - **Evidence excerpt**: `docs/evidence/2026-12-27-iss-005-susfs-lkm.txt`.
@@ -250,6 +259,7 @@ Rules:
 |------|----------------|---------------|------|----------|--------|------------------|-------|
 | 2026-12-27 | KernelSU 4.2.1-r2 + SUSFS CI build (`boot_b`, not vanilla) | Android 17 GSI, screen off → DOZING | **reset** (~45 ms after DOZING, 2+ silent resets) | untested | untested | untested | `logs/doze-reboot-20261227/`; vanilla image was not flashed |
 | 2026-12-27 | Vanilla ACK build (52000001511) | Android 17 GSI, flashed by user | **pass** (user report: no reboot entering doze) | - | - | - | kernel_size 41,941,504; SHA256 `a27a1fc6…`; cleared V1 baseline |
-| 2026-12-27 | KernelSU-Next-only ACK build (52038639497) | Built & artifact checked | not tested | - | - | - | `boot-kernelsu-next.img` 42,147,840 B; SHA256 `00cbe946…`; `CONFIG_KSU=y`, zero SUSFS config/strings; matching standard Manager APK; not flashed yet |
+| 2026-12-27 | KernelSU-Next-only ACK build (52038639497) | Built & artifact checked; later used on device | not tested (long doze untested) | - | - | - | `boot-kernelsu-next.img` 42,147,840 B; SHA256 `00cbe946…`; `CONFIG_KSU=y`, zero SUSFS config/strings; matching standard Manager APK; running on device with external SUSFS LKM (see ISS-005) |
 | 2026-12-27 | KernelSU-Next-only (52038639497) + embedded KernelSU-Next v3.4.2 SUSFS LKM | `ksud susfs load` on device | - | - | - | - | **panic/reboot** at ~2.0 s from Unisoc `native_hang_monitor` 2000 ms module-load watchdog; pstore captured; device rebooted cleanly, no persistent change; see ISS-005 |
-| 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM (`inforcqb` fix/218-async-init artifact 15307928017) | `ksud insmod` on device | not tested | - | - | - | loaded OK; `init` returned in ~0.8 s, async complete at +5.71 s; `SUSFS v2.3.0 / GKI-LKM / Supported`, standard features; `.ko` SHA256 `9df65a5d…`; boot loader script installed, reboot test pending; see ISS-005 |
+| 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM (`inforcqb` fix/218-async-init artifact 15307928017) | `ksud insmod` on device | not tested | - | - | - | loaded OK; `init` returned in ~0.8 s, async complete at +5.71 s; `SUSFS v2.3.0 / GKI-LKM / Supported`, standard features; `.ko` SHA256 `9df65a5d…`; boot loader script installed; see ISS-005 |
+| 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM + `post-fs-data.d` loader | Device reboot; boot-time load verified | not tested (long doze untested) | untested | untested | untested | loader loaded fixed LKM at 05:25:57 EET; `ksud susfs support` = Supported; `v2.3.0 / GKI-LKM`; safety marker absent; `autoload` disabled; release `android13-5.15.178_r00-KernelSU-Next` published with LKM + loader; see ISS-005 |
