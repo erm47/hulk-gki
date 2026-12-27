@@ -75,7 +75,8 @@ recollections and experiments belong in `docs/ISSUES.md`.
 1. Vanilla ACK kernel matching stock tag/config/banner — no KernelSU, no SUSFS.
    Compare `.config` against `config/stock_defconfig`.
 2. Test vanilla on device (boot, doze, launcher, Gemini buttons).
-3. Add **KernelSU-Next only** → test.
+3. Add **KernelSU-Next only** (`root_flavor=KernelSU-Next`, `enable_susfs=false`)
+   → test.
 4. Add **SUSFS kernel patches only** → test.
 5. Add SUSFS module/rules one feature at a time → test after each.
 6. Root detection: measure real detectors first, fix verified gaps only.
@@ -108,10 +109,13 @@ recollections and experiments belong in `docs/ISSUES.md`.
   `selinux/rules.c`.
 - Many in-place patches swallow failures (`|| echo ... || true`); always
   inspect CI logs for rejects.
-- Spoofs baked into the build: kernel banner/timestamp, `/proc/cmdline`,
-  `/proc/bootconfig`, `/proc/config.gz` (stock config), `kheaders.tar.xz`
-  stripped of KSU/SUSFS headers, SUSFS log default off, SELinux
-  enforcing/permissive tag images.
+- Spoofs baked into builds: stock release suffix and kernel
+  banner/timestamp/compile user (all builds); `/proc/config.gz` stock config
+  (when `spoof_stock_config=true`) and `kheaders.tar.xz` sanitization
+  (non-Vanilla builds except KernelSU-Next-only); `/proc/cmdline`,
+  `/proc/bootconfig`, SUSFS log default off, and SELinux enforcing/permissive
+  tag images (SUSFS-enabled builds). Vanilla and KernelSU-Next-only leave
+  `/proc/config.gz` and kheaders real and omit the cmdline/dual-tag patches.
 - CI compiles with `LTO=thin` while stock config has `CONFIG_LTO_CLANG_FULL=y`.
 
 ## Local layout
