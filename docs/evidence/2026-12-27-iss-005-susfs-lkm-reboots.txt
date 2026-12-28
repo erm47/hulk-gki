@@ -210,3 +210,81 @@ and screen forced awake). Temporarily set to 0, then sent keyevent 223 (sleep):
 No reset occurred during ~4 min of screen-off doze; previously the reset hit
 within ~45 ms of entering DOZING. Phone left in doze with stay_on setting 0
 for the ongoing long-doze observation.
+
+== 5. 2026-12-28 — MTE-tagged-pointer fix built and tested on device ==
+
+Fork: `erm47/susfs4ksu-for-lkm` (forked from inforcqb/susfs4ksu-for-lkm).
+Branch: `fix/218-async-init-mte`, based on upstream `fix/218-async-init`
+`3dd5db3`, commit `6762127d7913ede137f69c422d8e178406f219cf`:
+
+  stash: untag user pointers in susfs_copyin (fix MTE/PAN Oops)
+
+  kernel/susfs_stash.c:
+    unsigned long uaddr = (unsigned long)untagged_addr(src);
+    if (uaddr < TASK_SIZE)
+        return copy_from_user(dst, (const void __user *)uaddr, n);
+    memcpy(dst, src, n);
+
+  untagged_addr() on arm64 5.15 uses sign_extend64(addr, 55): MTE/TBI top
+  bytes on user pointers are cleared, while kernel pointers (bit 55 = 1)
+  keep their sign-extended top byte and stay above TASK_SIZE.
+
+Build: fork Actions run `52253591705` (workflow_dispatch, build-ddk.yml),
+completed success; artifact `susfs_guard_lkm.ko-android13-5.15` ID
+`18033560806`; zip SHA256
+`a44596a3cc88fa73f4d8efe65ce098cab4bbb904eed628e7d1ca45d3bd5446c7`.
+Extracted module: `susfs_guard_lkm.ko` 9,539,016 bytes, SHA256
+`e07305711cacc8306a2f124ea5940b390030a5201113f30840392b02caff02f7`,
+modinfo description `SUSFS guard LKM (susfs_guard_lkm) v2.3.0-gki`,
+vermagic `5.15.202-android13-5.15.202_r00-dirty SMP preempt mod_unload
+modversions aarch64`.
+
+Binary verification (`llvm-objdump`/`llvm-addr2line` on the new module):
+  sus_mount_keep_proc_write at .text+0x18864 (susfs_copyin inlined)
+    18900: lsl  x11, x20, #8
+    18918: and  x22, x20, x11, asr #8   ; untagged_addr(buf)
+    18924: cmp  x22, x8                 ; compare untagged ptr to TASK_SIZE
+    18928: b.hs 0x18964                 ; kernel-side staged pointer -> memcpy
+    18944: bl   copy_from_user          ; user branch gets x1 = x22 (untagged)
+  susfs_copyin at .text+0x21aa4
+    21ae4: and  x21, x1, x11, asr #8    ; same untag for out-of-line callers
+  addr2line maps 0x18918 to sign_extend64 (bitops.h) inline in
+  susfs_stash.c:103/105 at sus_mount.c:1750.
+
+Device test (2026-12-28, Realme Note 50 serial 0N14520I24102C11):
+- 10:10:47 EET live load: `ksud insmod /data/adb/susfs_guard_lkm-mte.ko`
+  returned 0; async init complete at uptime ~2803.27 s (~5.7 s after load);
+  `/proc/susfs_hide_mounts` and the other 8 `/proc/susfs_*` nodes created.
+- Deterministic MTE-tagged-pointer test: freestanding AArch64 binary
+  `/data/adb/mte_write2` (source: `susfs-lkm/tests/mte_write.s`) calls
+  prctl(PR_SET_TAGGED_ADDR_CTRL, PR_TAGGED_ADDR_ENABLE, 0, 0, 0), then
+  writes 23 bytes through a pointer with top byte forced to 0xb4
+  (`argv[2] | 0xb400000000000000`), the same tag value as the Oops.
+  - Before module load (no proc node): open fails with ENOENT (control run).
+  - `/proc/susfs_hide_mounts` "add /mte-tagged-pointer" -> write ret 23;
+    prefix list went 1 -> 2 and contained `/mte-tagged-pointer`;
+    "del /mte-tagged-pointer" -> ret 23; list back to 1 (`/data/adb/`).
+  - Other `susfs_copyin()` proc handlers with 23-byte tagged writes:
+    enable_log `11...` ret 23, avc_spoof `01...` ret 23, hide_mounts/path/
+    kstat/open_redirect/map/hide_modules invalid `zzz...` -> EINVAL (22),
+    opath invalid -> EIO (5). No Oops, dmesg Oops/panic count 0, taint
+    unchanged (12800).
+- Boot loader update: `susfs-lkm/10-load-susfs-guard-lkm.sh` now points at
+  `/data/adb/susfs_guard_lkm-mte.ko` (script SHA256
+  `64fb8d32a161b05f39b78497af459fd53f6ecc260d148e4b4bbf37eeac65299a`,
+  1957 bytes); installed at
+  `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` mode 755;
+  `ksud susfs autoload status` = disabled.
+- Reboot at 10:12:29 EET (`adb reboot`; online 10:12:34): loader log shows
+  `loading /data/adb/susfs_guard_lkm-mte.ko (9539016 bytes, sha256
+  e0730571...)` and `loaded: version=v2.3.0 variant=GKI-LKM`;
+  `ksud susfs support/version/variant` = Supported / v2.3.0 / GKI-LKM.
+  Note: this reboot happened before the user asked to be notified before
+  rebooting the test device; no further reboot will be done without notice.
+- Post-boot verification: at 10:23:11 EET (uptime 649.91 s)
+  mte_write tagged adds/dels returned 23/23 and avc_spoof returned 23, no
+  Oops. Screen sleep (`input keyevent 223`) at ~10:23:28 -> steady
+  `mWakefulness=Dozing` at 10:23:38-10:24:08 (uptime 675.64 -> 706.25 s),
+  brief Awake at 10:24:18, Dozing again 10:24:28; at 10:26:19 EET uptime
+  837.33 s, still Dozing, dmesg Oops/panic count 0. A 40-minute background
+  uptime/doze monitor was started; long doze/reset observation is ongoing.

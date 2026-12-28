@@ -1,5 +1,42 @@
 # Notes — Realme Note 50 GKI / SUSFS LKM
 
+## 2026-12-28 — MTE-tagged-pointer fix built and under device test
+
+- Forked `inforcqb/susfs4ksu-for-lkm` to `erm47/susfs4ksu-for-lkm`, branch
+  `fix/218-async-init-mte` commit `6762127` ("stash: untag user pointers in
+  susfs_copyin (fix MTE/PAN Oops)"): `susfs_copyin()` classifies
+  `untagged_addr(src)` against `TASK_SIZE` and passes the untagged pointer to
+  `copy_from_user()`. Kernel-side replay pointers remain sign-extended by
+  `untagged_addr()` and stay on the `memcpy()` path.
+- Fork Actions run `52253591705` (workflow_dispatch) completed success;
+  artifact `susfs_guard_lkm.ko-android13-5.15` ID `18033560806`; module
+  9,539,016 B SHA256
+  `e07305711cacc8306a2f124ea5940b390030a5201113f30840392b02caff02f7`;
+  zip SHA256 `a44596a3cc88fa73f4d8efe65ce098cab4bbb904eed628e7d1ca45d3bd5446c7`.
+  Installed on device as `/data/adb/susfs_guard_lkm-mte.ko` (old
+  `susfs_guard_lkm-fix218.ko` kept only as history).
+- Disassembly of the new module shows `and x22, x20, x11, asr #8` in
+  `sus_mount_keep_proc_write` (`0x18918`) and `and x21, x1, x11, asr #8` in
+  `susfs_copyin` (`0x21ae4`) before the `TASK_SIZE` comparison; addr2line maps
+  it to `sign_extend64` in `susfs_stash.c:103/105`.
+- Deterministic test `susfs-lkm/tests/mte_write.s` (prctl tagged-address ABI,
+  23-byte write with buffer pointer top byte `0xb4`, same as Oops) passes on
+  `/proc/susfs_hide_mounts` (add/del return 23), `/proc/susfs_enable_log` and
+  `/proc/susfs_avc_spoof` (1-byte copy handlers return 23); invalid commands to
+  hide_mounts/path/kstat/open_redirect/map/hide_modules return EINVAL, opath
+  EIO; no Oops in dmesg.
+- Loader script updated to `/data/adb/susfs_guard_lkm-mte.ko` (SHA256
+  `64fb8d32a161b05f39b78497af459fd53f6ecc260d148e4b4bbf37eeac65299a`), moved
+  back to `/data/adb/post-fs-data.d/` (`ksud susfs autoload` stays disabled).
+  Reboot 10:12:29 EET loaded the new module at boot (`Supported`, `v2.3.0`,
+  `GKI-LKM`); post-boot tagged tests passed again at 10:23 EET; screen-off
+  doze test steady (Dozing at uptime 675-781 s, 837 s; no reset/Oops).
+  40-minute uptime/doze monitor started; long observation still running.
+  Note: this reboot happened before the user asked to be notified before
+  rebooting the test device; future reboots will be announced first.
+- Details: `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` §5 and
+  `susfs-lkm/README.md`.
+
 ## 2026-12-27 later — SUSFS LKM re-triggered silent resets; disabling SUSFS
 
 - With KernelSU-Next-only + fixed SUSFS LKM + loader, the loader log shows

@@ -15,7 +15,7 @@ The current release uses KernelSU-Next and loads SUSFS through an external
 SUSFS guard loadable kernel module (`GKI-LKM`) from `post-fs-data.d`.
 In-kernel SUSFS support is not included in this build.
 
-> **Update 2026-12-27 (later):** the fixed SUSFS guard LKM is currently **disabled on the test device** after the silent doze resets returned and a kernel Oops was found in `sus_mount_keep_proc_write` (`susfs_guard_lkm`). The KernelSU-Next-only kernel itself works with SUSFS off. Details: [docs/ISSUES.md](docs/ISSUES.md) ISS-005 and `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt`.
+> **Update 2026-12-28:** the MTE-tagged-pointer Oops found on 2026-12-27 in `sus_mount_keep_proc_write` (`susfs_copyin()`) is fixed in `susfs_guard_lkm-mte.ko` (branch `fix/218-async-init-mte` on `erm47/susfs4ksu-for-lkm`, Actions run `52253591705`), and the module is loaded at boot on the test device for long doze/reset observation. See [susfs-lkm/README.md](susfs-lkm/README.md). The published release assets below still contain the previous `susfs_guard_lkm-fix218.ko` until the test finishes. Details: [docs/ISSUES.md](docs/ISSUES.md) ISS-005 and `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt`.
 
 Project notes, test records, and issue history are available in
 [AGENTS.md](AGENTS.md) and [docs/](docs/).
@@ -30,7 +30,7 @@ Release tag: `android13-5.15.178_r00-KernelSU-Next`
 |------|-------------|
 | **`boot-kernelsu-next.img`** | KernelSU-Next kernel image (header v4, kernel only — matches stock `boot_a` shape), SELinux Enforcing. Stock vermagic/banner, `CONFIG_KSU=y`, no `CONFIG_KSU_SUSFS*` and no in-kernel SUSFS. |
 | **`KernelSU_Next_v3.4.2_33355-release.apk`** | Matching standard (non-spoofed) KernelSU-Next Manager APK. |
-| **`susfs_guard_lkm-fix218.ko`** | External SUSFS guard LKM (`v2.3.0`, `GKI-LKM`) providing SUSFS at runtime. Built from [`inforcqb/susfs4ksu-for-lkm`](https://github.com/inforcqb/susfs4ksu-for-lkm) `fix/218-async-init` (Actions run `46255693139`, artifact `15307928017`). SHA256: `9df65a5d47ed42be231dc58e183eb8c4f9c4c41572c225c66426ed5a149db951`. |
+| **`susfs_guard_lkm-fix218.ko`** | Superseded external SUSFS guard LKM (`v2.3.0`, `GKI-LKM`) from [`inforcqb/susfs4ksu-for-lkm`](https://github.com/inforcqb/susfs4ksu-for-lkm) `fix/218-async-init` (Actions run `46255693139`, artifact `15307928017`, SHA256 `9df65a5d47ed42be231dc58e183eb8c4f9c4c41572c225c66426ed5a149db951`). Its `susfs_copyin()` misclassifies MTE-tagged user pointers and Oopses in `sus_mount_keep_proc_write`; use `susfs_guard_lkm-mte.ko` (see [susfs-lkm/README.md](susfs-lkm/README.md)) once the release assets are refreshed. |
 | **`10-load-susfs-guard-lkm.sh`** | Boot loader script for `/data/adb/post-fs-data.d/`. Preloads the LKM at boot, logs to `/data/adb/susfs_guard_lkm-load.log`, and keeps a one-shot safety marker so a failed load cannot boot-loop. |
 | **`kernel.config`** | Built kernel `.config`. |
 | **`SHA256SUMS.txt`** / **`MD5SUMS.txt`** | Checksums for the release payload files. |

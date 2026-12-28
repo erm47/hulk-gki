@@ -1,6 +1,8 @@
 #!/system/bin/sh
-# Load the SUSFS guard LKM with async init (inforcqb fix/218-async-init,
-# artifact from Actions run 46255693139) on the KernelSU-Next-only kernel.
+# Load the SUSFS guard LKM with async init (inforcqb fix/218-async-init)
+# plus the susfs_copyin() MTE-tagged-pointer fix (erm47 fork
+# fix/218-async-init-mte, Actions run 52253591705) on the KernelSU-Next-only
+# kernel.
 #
 # Why here: common post-fs-data.d scripts run before KernelSU's built-in
 # susfsd autoload. Once the fixed LKM is loaded, `ksud susfs load` sees the
@@ -12,7 +14,7 @@
 # attempt, so the device cannot enter a boot loop.
 
 KSUD=/data/adb/ksud
-LKM=/data/adb/susfs_guard_lkm-fix218.ko
+LKM=/data/adb/susfs_guard_lkm-mte.ko
 LOG=/data/adb/susfs_guard_lkm-load.log
 MARK=/data/adb/susfs_guard_lkm.loading
 

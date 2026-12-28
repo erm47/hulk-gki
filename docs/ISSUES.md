@@ -180,9 +180,13 @@ Rules:
 
 ## ISS-005 — SUSFS guard LKM load → panic / reboot on Unisoc watchdog
 
-- **Status**: LKM **disabled on device** (2026-12-27 18:24 EET) after silent
-  resets returned and a real LKM Oops was found; earlier boot persistence had
-  been verified across reboot at 05:25:57 EET.
+- **Status**: MTE-tagged-pointer Oops **fix built and verified on device**
+  (2026-12-28). Patched `susfs_guard_lkm-mte.ko` is loaded at boot by the
+  `post-fs-data.d` loader; deterministic tagged-pointer writes that crashed
+  the old LKM now pass. Device is under long doze/reset observation (ISS-001
+  interaction still being watched). On 2026-12-27 18:24 EET the LKM had been
+  disabled after silent resets returned and a real LKM Oops was found; boot
+  persistence of the old LKM was verified across reboot at 05:25:57 EET.
 - **Environment**: KernelSU-Next-only ACK build (`52038639497`), KernelSU-Next
   `v3.4.2`/`ksud 3.4.2`, Realme Note 50 (RMX3834, Unisoc T612), stock release
   `5.15.178-android13-8-g0ff3dab2ed1b-ab36`.
@@ -313,8 +317,50 @@ Rules:
     (18:26:57), 174.22 s (18:28:01), 277.77 s (18:29:44), no reset, SUSFS absent.
   - Raw logs archived at `/home/erm/android/realme_note50/logs/reboot-20261227/`;
     excerpt: `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt`.
-- **Not yet tested**: SUSFS rules/module layer (no rules loaded); long doze
-  stability with the fixed LKM (currently disabled on device).
+- **2026-12-28 — MTE-tagged-pointer fix built and tested on device**:
+  - Forked upstream to `erm47/susfs4ksu-for-lkm`; branch
+    `fix/218-async-init-mte` commit `6762127d7913ede137f69c422d8e178406f219cf`
+    ("stash: untag user pointers in susfs_copyin (fix MTE/PAN Oops)").
+    `susfs_copyin()` now computes
+    `uaddr = (unsigned long)untagged_addr(src)` and compares `uaddr < TASK_SIZE`;
+    tagged user pointers are untagged before `copy_from_user()`, while kernel
+    pointers stay sign-extended above `TASK_SIZE` and keep the `memcpy()` replay
+    path.
+  - Build: fork Actions run
+    [`52253591705`](https://github.com/erm47/susfs4ksu-for-lkm/actions/runs/52253591705)
+    completed success; artifact `susfs_guard_lkm.ko-android13-5.15` ID
+    `18033560806`; zip SHA256
+    `a44596a3cc88fa73f4d8efe65ce098cab4bbb904eed628e7d1ca45d3bd5446c7`;
+    module 9,539,016 B SHA256
+    `e07305711cacc8306a2f124ea5940b390030a5201113f30840392b02caff02f7`.
+  - Binary check: `sus_mount_keep_proc_write` (`0x18864`) now does
+    `and x22, x20, x11, asr #8` (`untagged_addr(buf)`) before
+    `cmp x22, x8; b.hs` to the `memcpy()` branch, and passes the untagged `x22`
+    to `copy_from_user`; out-of-line `susfs_copyin` (`0x21aa4`) has the same
+    untag at `0x21ae4`. `llvm-addr2line` maps it to `sign_extend64` in
+    `susfs_stash.c:103/105`.
+  - Deterministic test (`susfs-lkm/tests/mte_write.s`, built freestanding,
+    deployed as `/data/adb/mte_write2`): enables
+    `PR_SET_TAGGED_ADDR_CTRL` tagged-address ABI, forces top byte `0xb4` on the
+    write buffer pointer (same tag as the Oops), writes 23 bytes.
+    `/proc/susfs_hide_mounts` add/del returned 23 and changed/restored the
+    prefix list; `/proc/susfs_enable_log` and `/proc/susfs_avc_spoof` 1-byte
+    copies returned 23; invalid 23-byte writes to hide_mounts/path/kstat/
+    open_redirect/map/hide_modules returned EINVAL (22) and opath EIO (5);
+    dmesg Oops/panic count 0.
+  - Loader re-enabled with `susfs_guard_lkm-mte.ko` (script SHA256
+    `64fb8d32a161b05f39b78497af459fd53f6ecc260d148e4b4bbf37eeac65299a`,
+    `ksud susfs autoload` still disabled). Reboot at 10:12:29 EET (this happened
+    before the user asked to be notified before rebooting the test device;
+    no further reboot without notice): loader log shows the new module SHA
+    loaded, `Supported / v2.3.0 / GKI-LKM`. Post-boot tagged writes passed
+    again at 10:23 EET; doze (`input keyevent 223`, `stay_on_while_plugged_in`
+    0) steady at uptime 675–706 s and again at 837 s (10:26:19 EET), no Oops,
+    no reset. 40-minute uptime/doze monitor started; long observation ongoing.
+  - Evidence: `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` §5;
+    module notes: `susfs-lkm/README.md`.
+- **Not yet tested**: long doze/reset observation with the patched LKM (in
+  progress 2026-12-28); SUSFS rules/module layer (no rules loaded).
 - **Evidence excerpt**: `docs/evidence/2026-12-27-iss-005-susfs-lkm.txt`.
 
 ---
@@ -331,3 +377,4 @@ Rules:
 | 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM + `post-fs-data.d` loader | Device reboot; boot-time load verified | not tested (long doze untested) | untested | untested | untested | loader loaded fixed LKM at 05:25:57 EET; `ksud susfs support` = Supported; `v2.3.0 / GKI-LKM`; safety marker absent; `autoload` disabled; release `android13-5.15.178_r00-KernelSU-Next` published with LKM + loader; see ISS-005 |
 | 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM + loader, later use | 129 loader boots 05:19–16:11; bursts of ~80 s boot cycles; Oops in `sus_mount_keep_proc_write` | **fail** (abrupt "reboot" resets; 942 B last-kmsg, no panic) | untested | untested | untested | Oops at 2262.43 s uptime on 05:25:57 boot: `pc __memcpy`, `lr sus_mount_keep_proc_write+0x104/0x14c [susfs_guard_lkm]`, panic `Oops: Fatal exception`; evidence `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` |
 | 2026-12-27 | KernelSU-Next-only (52038639497), SUSFS LKM **disabled** (loader moved to `/data/adb/susfs-guard-lkm.disabled/`) | Rebooted 18:24:57; screen off & dozing 18:25:53 | **pass (short)**: 277.77 s uptime, ~3m51s dozing, no reset | untested | untested | untested | `/sys/module/susfs_guard_lkm` absent; `ksud susfs support` = not supported; root works; long doze still pending; `stay_on_while_plugged_in` temporarily 0 |
+| 2026-12-28 | KernelSU-Next-only (52038639497) + patched `susfs_guard_lkm-mte.ko` (erm47 fork `fix/218-async-init-mte`, run 52253591705) + loader | Loaded live 10:10:47; tagged-pointer write test; boot loader enabled; reboot 10:12:29 | **pass (so far)**: dozing at uptime 675–781 s and 837 s (10:26 EET), no Oops, no reset | untested | untested | untested | Tagged writes (0xb4 top byte) to hide_mounts/enable_log/avc_spoof return 23; invalid commands EINVAL/EIO; no Oops; long doze/reset observation running |
