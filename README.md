@@ -1,11 +1,9 @@
-# Realme Note 50 GKI 2.0 Kernel
+<h1 align="center">
+  <img src="./assets/hulk-gki-logo.png" alt="hulk-gki logo" width="96" height="96"><br>
+  Realme Note 50 GKI 2.0 Kernel
+</h1>
 
-<p align="center">
-  <img src="./assets/hulk-gki-logo.png" alt="hulk-gki logo" width="240">
-</p>
-
-Android GKI 2.0 kernel builds for the Realme Note 50
-(`RMX3834`, Unisoc T612).
+<p align="center">Android GKI 2.0 kernel builds for the Realme Note 50 (<code>RMX3834</code>, Unisoc T612).</p>
 
 > **Branch:** `realme-note50-gki-ksu`
 > The [`main`](https://github.com/erm47/hulk-gki/tree/main) branch provides
