@@ -1,11 +1,9 @@
-# hulk-gki
+<h1 align="center">
+  <img src="./assets/hulk-gki-logo.png" alt="hulk-gki logo" width="96" height="96"><br>
+  hulk-gki
+</h1>
 
-<p align="center">
-  <img src="./assets/hulk-gki-logo.png" alt="hulk-gki logo" width="240">
-</p>
-
-Custom Android GKI 2.0 kernel builds for the Realme Note 50
-(`RMX3834`, Unisoc T612, board `ums9230_hulk`) and related experiments.
+<p align="center">Custom Android GKI 2.0 kernel builds for the Realme Note 50 (<code>RMX3834</code>, Unisoc T612).</p>
 
 The `main` branch provides this repository overview. Device-specific
 kernel sources, documentation, workflows, and setup instructions are
