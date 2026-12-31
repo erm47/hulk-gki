@@ -1,6 +1,6 @@
 # SUSFS compatibility research — Realme Note 50 (RMX3834, Unisoc T612 / UMS9230)
 
-Date: 2026-12-31
+Date: 2026-12-31 (updated 2027-01-01 with user test result)
 Scope: external SUSFS guard LKM on stock 5.15.178 GKI, plus similar T612/UMS9230
 devices and the post-suspend watchdog reset in ISS-001/ISS-005.
 
@@ -12,17 +12,19 @@ devices and the post-suspend watchdog reset in ISS-001/ISS-005.
    `sus_path_init`/`ksu_lsm_hook` repeatedly resolves symbols, so it panics during
    load. Upstream issue #218 is exactly this device, and its async-init fix is
    still not in the latest release `v2.4.0-r9`.
-2. **The post-suspend watchdog reset is not yet attributed to SUSFS.** The Dec 30
-   trace is a deep-suspend/resume followed by Unisoc `sprd_wdf` feeder starvation
-   and `sprd_wdt_fiq` timeout/reset; it contains no SUSFS Oops or SUSFS stack.
-   Crashing boots also had the patched external LKM, custom kernel config/build,
-   and a custom non-stock `vendor_boot` on both slots. Earlier passing runs were
-   short and/or USB-tethered (`stay_on_while_plugged_in`); no clean untethered
-   deep-doze baseline exists yet.
-3. **Do the single-variable test first:** KernelSU-Next-only kernel with the LKM
-   loader moved out of `/data/adb/post-fs-data.d/`, reboot, verify
-   `susfs_guard_lkm` absent from `/proc/modules`, then leave the phone unplugged
-   and idle for 5+ minutes. This requires user approval and a connected device.
+2. **The post-suspend watchdog reset is attributed to SUSFS in this setup by
+   user test (2027-01-01).** With
+   `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` removed, the user tested
+   the device and it never randomly rebooted. Custom kernel config and custom
+   `vendor_boot` alone therefore do not reproduce the resets. The first doze
+   reset on 2026-12-27 was on an earlier CI build with in-kernel SUSFS, so both
+   the external LKM and the earlier in-kernel integration have reset on this
+   phone, while SUSFS-free kernels did not.
+3. **Mechanism is still open.** The Dec 30 trace is a deep-suspend/resume
+   followed by Unisoc `sprd_wdf` feeder starvation and `sprd_wdt_fiq`
+   timeout/reset; it contains no SUSFS Oops or SUSFS stack. The next engineering
+   question is what the LKM changes in the suspend/resume path that stops
+   `hang_debug/1..7` feeding while CPU 0 keeps feeding.
 
 ## Upstream LKM issue matrix (`inforcqb/susfs4ksu-for-lkm`)
 
@@ -55,8 +57,8 @@ devices and the post-suspend watchdog reset in ISS-001/ISS-005.
   distinction in reports and do not present it as equivalent to r9.
 - A longer-term clean option is rebasing the async-init + MTE untag changes onto
   `v2.4.0-r9` (or another maintained base), then re-verifying load timing and a
-  real untethered doze test. In-kernel SUSFS is a different build and should not
-  be mixed into the current single-variable test.
+  real untethered doze test. In-kernel SUSFS is a separate build path (no external
+  LKM) and has not been tested on this device.
 
 ## Sleep / doze evidence
 
@@ -102,22 +104,37 @@ devices and the post-suspend watchdog reset in ISS-001/ISS-005.
   5.4.254 `ksun-v3.0.0-susfs` build, which does not match this phone's 5.15.178
   kernel and is not usable as evidence.
 
-## Remaining attribution gap
+## Attribution and next steps
 
-The reset cause is not isolated because the crashing boots combined:
+User test (2027-01-01): removing `10-load-susfs-guard-lkm.sh` and testing left
+the device with no random reboots. Combined with the earlier LKM-disabled short
+pass and the 2026-12-27 in-kernel SUSFS reset, this attributes the resets to
+SUSFS on this phone. The confounders (custom kernel config, non-stock
+`vendor_boot`, earlier short/tethered checks) are not sufficient on their own.
 
-1. patched external `susfs_guard_lkm-mte.ko` loaded at boot,
-2. custom kernel build/config (`gki_defconfig` + injected options, LTO thin vs
-   stock full),
-3. custom non-stock `vendor_boot` on both slots,
-4. earlier "passing" runs that were short screen-off checks and/or tethered
-   (USB ADB keeps the device awake / prevents real deep suspend).
+What remains unknown:
 
-Single-variable order from here:
+1. Which SUSFS layer causes the post-resume `sprd_wdf` feeder starvation. On the
+   LKM side: load-time state (async init workqueue, kprobe/LSM hooks, supercall)
+   or runtime hooks. In-kernel SUSFS reset as well, so the trigger may be common
+   SUSFS hook logic rather than the LKM wrapper alone.
+2. Whether an official rebased LKM (`v2.4.0-r9` + async-init + MTE untag) still
+   triggers it.
+3. Which individual SUSFS feature/hook (SUS_PATH, SUS_MOUNT, SUS_KSTAT, etc.)
+   is responsible.
 
-1. **KernelSU-Next-only build, LKM loader disabled** — untethered doze, 5+ min.
-2. If that passes, re-enable the patched LKM and repeat the same untethered test.
-3. If the LKM is implicated, rebase async-init + MTE untag onto `v2.4.0-r9` (or
-   test in-kernel SUSFS as a separate build) and repeat.
-4. If resets persist without the LKM, investigate kernel config and the custom
-   `vendor_boot` against stock before blaming SUSFS.
+Candidate paths, in increasing change size:
+
+- **Keep the LKM disabled** — stable device, KernelSU-Next root without SUSFS
+  hiding.
+- **Instrument the LKM** (debug printk around suspend/resume hooks, or build
+  variants with feature groups disabled one at a time) to find the specific
+  layer that breaks `hang_debug` feeding.
+- **Rebase the LKM fork** onto `v2.4.0-r9` (async-init + MTE untag) and test
+  untethered doze again — still external LKM code; the 2.4.0 fixes may or may not
+  affect the reset.
+- **In-kernel SUSFS** on the KernelSU-Next kernel — was previously unstable on
+  this device (see ISS-001), so revisit only with a specific code-level
+  hypothesis, not as a clean fix.
+
+No device action without user approval. Builds go through GitHub Actions only.

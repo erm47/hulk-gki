@@ -12,11 +12,13 @@ Rules:
 
 ## ISS-001 — Bootloop around doze / deep sleep
 
-- **Status**: open; reproduced on KernelSU+SUSFS + Android 17 GSI (2026-12-27)
-  and again on KernelSU-Next + fixed SUSFS guard LKM (2026-12-27, see ISS-005);
-  vanilla ACK build passed doze per user report. SUSFS LKM disabled on the
-  device 18:24 EET; first screen-off/doze check passed (277.77 s uptime,
-  ~3m51s dozing, no reset); long doze still to confirm.
+- **Status**: trigger identified as the external SUSFS guard LKM per user report
+  (2027-01-01); exact mechanism still open. Reproduced on KernelSU+SUSFS + Android
+  17 GSI (2026-12-27) and on KernelSU-Next + SUSFS guard LKM (2026-12-27, see
+  ISS-005). With `/data/adb/post-fs-data.d/10-load-susfs-guard-lkm.sh` removed
+  and tested, the device never randomly rebooted (user report, 2027-01-01). The
+  earlier 2026-12-27 LKM-disabled short check had also passed (277.77 s uptime,
+  ~3m51s dozing, no reset).
 - **Reported**: phone bootlooped when entering doze mode; user is not sure it
   was really doze-specific. Environment (stock ROM vs GSI, which kernel build)
   was not recorded.
@@ -181,12 +183,13 @@ Rules:
 ## ISS-005 — SUSFS guard LKM load → panic / reboot on Unisoc watchdog
 
 - **Status**: MTE-tagged-pointer Oops **fix built and verified on device**
-  (2026-12-28). Patched `susfs_guard_lkm-mte.ko` is loaded at boot by the
-  `post-fs-data.d` loader; deterministic tagged-pointer writes that crashed
-  the old LKM now pass. Device is under long doze/reset observation (ISS-001
-  interaction still being watched). On 2026-12-27 18:24 EET the LKM had been
-  disabled after silent resets returned and a real LKM Oops was found; boot
-  persistence of the old LKM was verified across reboot at 05:25:57 EET.
+  (2026-12-28), but the external LKM is still the trigger of the silent resets:
+  per user report (2027-01-01), pulling `10-load-susfs-guard-lkm.sh` out and
+  testing left the device with no random reboots. The exact mechanism is open
+  (the Dec 30 reset trace is Unisoc `sprd_wdf` feeder starvation after deep
+  resume with no SUSFS Oops). On 2026-12-27 18:24 EET the LKM had been disabled
+  after silent resets returned and a real LKM Oops was found; boot persistence
+  of the old LKM was verified across reboot at 05:25:57 EET.
 - **Environment**: KernelSU-Next-only ACK build (`52038639497`), KernelSU-Next
   `v3.4.2`/`ksud 3.4.2`, Realme Note 50 (RMX3834, Unisoc T612), stock release
   `5.15.178-android13-8-g0ff3dab2ed1b-ab36`.
@@ -359,8 +362,17 @@ Rules:
     no reset. 40-minute uptime/doze monitor started; long observation ongoing.
   - Evidence: `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` §5;
     module notes: `susfs-lkm/README.md`.
-- **Not yet tested**: long doze/reset observation with the patched LKM (in
-  progress 2026-12-28); SUSFS rules/module layer (no rules loaded).
+- **User confirmation (2027-01-01)**: after pulling
+  `10-load-susfs-guard-lkm.sh` out and testing, the device never randomly
+  rebooted. This attributes the silent resets to the external SUSFS LKM in this
+  setup (custom kernel config and custom `vendor_boot` alone did not reproduce
+  them). Mechanism remains unknown: the Dec 30 deep-suspend trace stops
+  `hang_debug/1..7` feeding while CPU 0 continues, then `sprd_wdt_fiq` resets,
+  with no SUSFS Oops or stack.
+- **Not yet tested**: long doze/reset observation with the patched LKM (the
+  user's LKM-removed test passed; long-doze with the patched LKM still failed
+  per the silent resets above); SUSFS rules/module layer (no rules loaded);
+  in-kernel SUSFS on this device.
 - **Evidence excerpt**: `docs/evidence/2026-12-27-iss-005-susfs-lkm.txt`.
 
 ---
@@ -378,3 +390,4 @@ Rules:
 | 2026-12-27 | KernelSU-Next-only (52038639497) + fixed SUSFS LKM + loader, later use | 129 loader boots 05:19–16:11; bursts of ~80 s boot cycles; Oops in `sus_mount_keep_proc_write` | **fail** (abrupt "reboot" resets; 942 B last-kmsg, no panic) | untested | untested | untested | Oops at 2262.43 s uptime on 05:25:57 boot: `pc __memcpy`, `lr sus_mount_keep_proc_write+0x104/0x14c [susfs_guard_lkm]`, panic `Oops: Fatal exception`; evidence `docs/evidence/2026-12-27-iss-005-susfs-lkm-reboots.txt` |
 | 2026-12-27 | KernelSU-Next-only (52038639497), SUSFS LKM **disabled** (loader moved to `/data/adb/susfs-guard-lkm.disabled/`) | Rebooted 18:24:57; screen off & dozing 18:25:53 | **pass (short)**: 277.77 s uptime, ~3m51s dozing, no reset | untested | untested | untested | `/sys/module/susfs_guard_lkm` absent; `ksud susfs support` = not supported; root works; long doze still pending; `stay_on_while_plugged_in` temporarily 0 |
 | 2026-12-28 | KernelSU-Next-only (52038639497) + patched `susfs_guard_lkm-mte.ko` (erm47 fork `fix/218-async-init-mte`, run 52253591705) + loader | Loaded live 10:10:47; tagged-pointer write test; boot loader enabled; reboot 10:12:29 | **pass (so far)**: dozing at uptime 675–781 s and 837 s (10:26 EET), no Oops, no reset | untested | untested | untested | Tagged writes (0xb4 top byte) to hide_mounts/enable_log/avc_spoof return 23; invalid commands EINVAL/EIO; no Oops; long doze/reset observation running |
+| 2027-01-01 | KernelSU-Next-only (52038639497), LKM loader removed (`10-load-susfs-guard-lkm.sh` pulled out) | User tested with LKM disabled | **pass (user report)**: device never randomly rebooted | - | - | - | Attributes random reboots to the external SUSFS LKM in this setup; Dec 30 trace shows `sprd_wdf` feeder starvation after deep resume, no SUSFS Oops; mechanism open |
